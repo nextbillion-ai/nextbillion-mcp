@@ -219,6 +219,7 @@ export function renderControls(
       `${label(key)}: ${seconds ? formatTime(seconds) : 'Now'} ▾`,
     );
     button.type = 'button';
+    button.dataset.focusKey = key;
     const pop = el('div', 'nb-pop nb-time');
     pop.hidden = true;
     const now = el('button', 'nb-btn', 'Now');
@@ -226,6 +227,7 @@ export function renderControls(
     now.addEventListener('click', () => {
       closeOpenPopover?.();
       openKey = undefined;
+      button.focus(); // the redraw then returns focus to Depart
       if (seconds !== undefined) onChange({ [key]: undefined });
     });
     // A draft until the user applies it: editing the month, then the day, then the hour must
@@ -240,6 +242,7 @@ export function renderControls(
       if (!Number.isFinite(ms)) return;
       closeOpenPopover?.();
       openKey = undefined;
+      button.focus(); // the redraw then returns focus to Depart
       onChange({ [key]: Math.floor(ms / 1000) });
     };
     apply.addEventListener('click', commit);
