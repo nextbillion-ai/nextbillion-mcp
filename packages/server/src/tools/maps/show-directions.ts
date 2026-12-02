@@ -1,7 +1,9 @@
 import * as z from 'zod/v4';
 import { MAP_SESSION_META_KEY } from '../../apps/location-map.js';
 import { ROUTE_MAP_URI } from '../../apps/route-map.js';
+import type { NbClient } from '../../nbclient/client.js';
 import { AVOID_VALUES, directions } from '../routing/directions.js';
+import { toPlaces } from './map-view.js';
 import {
   CoordinateSchema,
   checkTruckRouteOptions,
@@ -143,6 +145,35 @@ function point(c: Coordinate): string {
   return `(${c.latitude}, ${c.longitude})`;
 }
 
+/** How long the route waits for address lookups still pending once it is calculated. */
+const NAMES_GRACE_MS = 1500;
+
+/**
+ * Starts a lookup of each point's nearest address (reverse geocoding, in parallel). `names`
+ * fills in as lookups finish; undefined where none is found or the lookup fails: names are
+ * a label, never a reason to fail or delay the route.
+ */
+function lookUpNames(
+  nb: NbClient,
+  points: Coordinate[],
+): { names: Array<string | undefined>; done: Promise<void> } {
+  const names: Array<string | undefined> = points.map(() => undefined);
+  const done = Promise.all(
+    points.map((p, i) =>
+      nb
+        .getJson<{ items?: unknown[] }>('/revgeocode', { at: toLatLng(p) })
+        .then((r) => (names[i] = toPlaces(r.items)[0]?.label))
+        .catch(() => undefined),
+    ),
+  ).then(() => undefined);
+  return { names, done };
+}
+
+/** "(lat, lng)", after the point's address when it has one. */
+function named(c: Coordinate, name: string | undefined): string {
+  return name ? `${name} ${point(c)}` : point(c);
+}
+
 export const showDirections: NbTool<typeof Schema> = {
   name: 'show_directions',
   title: 'Show Directions on Map',
@@ -172,7 +203,8 @@ export const showDirections: NbTool<typeof Schema> = {
       throw new ToolInputError(`${truckSet.join(', ')} apply to mode: "truck" only.`);
     }
     checkTruckRouteOptions(args, 'flexible');
-    const response = await nb.postJson<{ routes?: Array<Record<string, unknown>> }>(
+    // Started after the route request, so it is the first request sent.
+    const routeRequest = nb.postJson<{ routes?: Array<Record<string, unknown>> }>(
       '/directions/json',
       { option: 'flexible' },
       {
@@ -194,6 +226,16 @@ export const showDirections: NbTool<typeof Schema> = {
         geometry: 'polyline',
       },
     );
+    const lookup = lookUpNames(nb, [args.origin, ...waypoints, args.destination]);
+    const response = await routeRequest;
+    // A stalled lookup must not hold the route: wait briefly, then use what has arrived.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      lookup.done,
+      new Promise<void>((resolve) => (timer = setTimeout(resolve, NAMES_GRACE_MS))),
+    ]);
+    clearTimeout(timer);
+    const names = [...lookup.names];
     const route = response.routes?.[0];
     const distance = typeof route?.distance === 'number' ? route.distance : undefined;
     const duration = typeof route?.duration === 'number' ? route.duration : undefined;
@@ -215,9 +257,9 @@ export const showDirections: NbTool<typeof Schema> = {
     } else {
       lines.push('No route found between these points.');
     }
-    lines.push(`Start: ${point(args.origin)}`);
-    waypoints.forEach((w, i) => lines.push(`Stop ${i + 1}: ${point(w)}`));
-    lines.push(`End: ${point(args.destination)}`);
+    lines.push(`Start: ${named(args.origin, names[0])}`);
+    waypoints.forEach((w, i) => lines.push(`Stop ${i + 1}: ${named(w, names[i + 1])}`));
+    lines.push(`End: ${named(args.destination, names[names.length - 1])}`);
     if (legs.length > 1) {
       lines.push(
         'Legs: ' +
@@ -239,6 +281,8 @@ export const showDirections: NbTool<typeof Schema> = {
       request: args,
       ...(distance !== undefined ? { distance_m: distance } : {}),
       ...(duration !== undefined ? { duration_s: duration } : {}),
+      // Nearest address of each point (start, stops, end); null where none was found.
+      names: names.map((n) => n ?? null),
       legs,
       ...(geometry ? { geometry, geometry_format: 'polyline' } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),

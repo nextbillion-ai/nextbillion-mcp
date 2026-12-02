@@ -9,8 +9,7 @@ import {
   NB_COLORS,
   followDisplay,
   followTheme,
-  showOnlyPopup,
-  popupOffsets,
+  PIN_HEIGHT,
   recolorPin,
   sdk,
   sessionOf,
@@ -19,6 +18,7 @@ import {
   type MapSession,
   type NbMapInstance,
   type NbMarker,
+  type NbPopup,
   type NbSdk,
   type Theme,
 } from '../shared/map-common.js';
@@ -52,6 +52,8 @@ interface RouteResult {
   geometry?: string;
   warnings?: string[];
   restricted_segments?: Array<{ offset: number; length: number }>;
+  /** Nearest address of each point (start, stops, end); null where none was found. */
+  names?: Array<string | null>;
 }
 
 const ROUTE_SOURCE = 'nb-route';
@@ -81,6 +83,8 @@ let current:
   | {
       map: NbMapInstance;
       markers: NbMarker[];
+      /** The always-open label above each marker ("Start", "Stop 1", "End"). */
+      labels: NbPopup[];
       session: MapSession;
       theme: Theme;
       /** The route line as [lng, lat] pairs (empty when there is no route). */
@@ -92,6 +96,8 @@ let current:
 let theme: Theme = 'light';
 /** The last request: the points on screen in order (start, stops, end) and the options. */
 let request: RouteRequest | undefined;
+/** Nearest address of each point on screen, from the last result (missing: none known). */
+let names: Array<string | null | undefined> = [];
 /** Increases with every drag, so a slow recalculation cannot overwrite a newer one. */
 let dragSeq = 0;
 /** The editable options (from the tool result's _meta); undefined: no option row. */
@@ -201,18 +207,28 @@ function summaryText(result: RouteResult): string {
   );
 }
 
+/** A point in a sentence for the model: "Start: <address> (lat, lng)". */
+function describePoint(p: Coordinate, index: number, count: number): string {
+  const name = names[index];
+  return `${pointName(index, count)}: ${name ? `${name} ` : ''}(${p.latitude}, ${p.longitude})`;
+}
+
 function renderList(points: Coordinate[]): void {
   listEl.replaceChildren();
   points.forEach((p, index) => {
     const item = document.createElement('li');
-    item.textContent = `${pointName(index, points.length)} (${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)})`;
+    const name = names[index];
+    const coords = document.createElement('span');
+    coords.className = 'nb-coords';
+    coords.textContent = `(${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)})`;
+    item.append(`${pointName(index, points.length)}: ${name ? `${name} ` : ''}`, coords);
     item.addEventListener('click', () => {
       if (!current) return;
       const target = request ? (pointsOf(request)[index] ?? p) : p;
       current.map.flyTo({ center: { lat: target.latitude, lng: target.longitude }, zoom: 15 });
       // Bring this pin to the front: in a round trip the end pin covers the start pin.
       current.markers.forEach((m, i) => (m.getElement().style.zIndex = i === index ? '1' : ''));
-      showOnlyPopup(current.markers, index);
+      current.labels.forEach((l, i) => (l.getElement().style.zIndex = i === index ? '2' : ''));
     });
     listEl.appendChild(item);
   });
@@ -220,6 +236,7 @@ function renderList(points: Coordinate[]): void {
 
 function render(result: RouteResult, session: MapSession | undefined, meta: unknown): void {
   request = result.request;
+  names = result.names ?? [];
   routeOptions = routeOptionsOf(meta);
   truckStash = {};
   dragSeq++;
@@ -269,20 +286,43 @@ function drawMap(
     const markers = points.map((p, index) => {
       const end = index === 0 || index === points.length - 1;
       const scale = end ? 1 : 0.75;
-      const popup = new nb.maps.Popup({ offset: popupOffsets(scale), closeButton: false });
-      popup.setText(pointName(index, points.length));
       const marker = new nb.maps.Marker({
         color: pinColor(index, points.length, theme),
         scale,
         draggable,
       })
         .setLngLat({ lat: p.latitude, lng: p.longitude })
-        .setPopup(popup)
         .addTo(map);
-      marker.on('dragend', () => void onDragEnd(index, marker.getLngLat()));
-      return marker;
+      // Always open above the pin: clicks and map moves do not close it, and it never
+      // takes the focus. A fixed anchor keeps it above even near the map's top edge.
+      const labelPopup = new nb.maps.Popup({
+        anchor: 'bottom',
+        offset: [0, -(PIN_HEIGHT * scale + 2)],
+        closeButton: false,
+        closeOnClick: false,
+        closeOnMove: false,
+        focusAfterOpen: false,
+        className: 'nb-label',
+      })
+        .setLngLat({ lat: p.latitude, lng: p.longitude })
+        .setText(pointName(index, points.length))
+        .addTo(map);
+      marker.on('drag', () => labelPopup.setLngLat(marker.getLngLat()));
+      marker.on('dragend', () => {
+        labelPopup.setLngLat(marker.getLngLat());
+        void onDragEnd(index, marker.getLngLat());
+      });
+      return { marker, labelPopup };
     });
-    current = { map, markers, session, theme, line, restricted };
+    current = {
+      map,
+      markers: markers.map((m) => m.marker),
+      labels: markers.map((m) => m.labelPopup),
+      session,
+      theme,
+      line,
+      restricted,
+    };
     if (draggable) announceDragging();
   } catch (error) {
     map.remove();
@@ -292,11 +332,11 @@ function drawMap(
   map.on('style.load', () => drawRoute());
   refit = () => {
     // After a drag the route and markers have moved: frame what is drawn now.
+    // The pins too: Directions may snap a point to a road, leaving its pin (and label)
+    // outside the line's bounds.
     const drawn = current?.line ?? line;
-    const fit: number[][] =
-      drawn.length > 1
-        ? drawn
-        : (current?.markers ?? []).map((m) => [m.getLngLat().lng, m.getLngLat().lat]);
+    const pins = (current?.markers ?? []).map((m) => [m.getLngLat().lng, m.getLngLat().lat]);
+    const fit: number[][] = [...(drawn.length > 1 ? drawn : []), ...pins];
     if (fit.length === 0) return;
     const lngs = fit.map((c) => c[0]!);
     const lats = fit.map((c) => c[1]!);
@@ -305,7 +345,8 @@ function drawMap(
         [Math.min(...lngs), Math.min(...lats)],
         [Math.max(...lngs), Math.max(...lats)],
       ],
-      { padding: 50, maxZoom: 15, duration: 0 },
+      // More room at the top for the labels above the pins.
+      { padding: { top: 80, bottom: 40, left: 50, right: 50 }, maxZoom: 15, duration: 0 },
     );
   };
   map.on('load', () => refit?.());
@@ -441,6 +482,8 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
   if (!request) return;
   const points = pointsOf(request);
   points[index] = toCoordinate(lngLat);
+  // The old address no longer belongs to the moved point; the new result brings its own.
+  names[index] = undefined;
   const next: RouteRequest = {
     ...request,
     origin: points[0]!,
@@ -486,11 +529,10 @@ async function recalculate(next: RouteRequest, what: string): Promise<void> {
     if (seq !== dragSeq) return;
   }
 
-  const described = points
-    .map((p, i) => `${pointName(i, points.length)} (${p.latitude}, ${p.longitude})`)
-    .join(', ');
   let context: string;
   if (outcome) {
+    names = outcome.names ?? [];
+    renderList(points);
     summaryEl.textContent = summaryText(outcome);
     showWarnings(outcome);
     context =
@@ -515,6 +557,7 @@ async function recalculate(next: RouteRequest, what: string): Promise<void> {
     if (current.map.getSource(ROUTE_SOURCE)) drawRoute();
   }
 
+  const described = points.map((p, i) => describePoint(p, i, points.length)).join('; ');
   if (app.getHostCapabilities()?.updateModelContext) {
     await app
       .updateModelContext({

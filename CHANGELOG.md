@@ -9,6 +9,11 @@
   time). Moving the centre or changing an option recalculates through the host and tells
   the model. Every host gets each area and its size in km² as text. New view resource
   `ui://nextbillion/isochrone-map-v1.html` (light/dark, enlarged view). 31 tools.
+- Route map: every pin has an always-open label above it (Start, Stop 1, …, End) that
+  follows it while dragged, and the list under the map shows each point's nearest address
+  before its coordinates. `show_directions` reverse-geocodes every point (in parallel with
+  the route; a failed lookup only leaves that name out) and returns `names` in its result;
+  the text result names the points too.
 - The option row code is shared by the map views (apps/shared/controls.ts); multiple
   choices can now hold numbers and have a minimum and maximum number of values.
 
