@@ -42,6 +42,53 @@ interface Leg {
   duration_s: number;
 }
 
+/** A stretch of the route geometry (vertex indices) that breaks a road restriction. */
+interface RestrictedSegment {
+  offset: number;
+  length: number;
+}
+
+/**
+ * What the route breaks: restrictions Directions relaxed to find it (honor_restrictions
+ * defaults to false, e.g. a truck stop behind a weight limit) and leg warnings.
+ */
+function routeWarnings(route: Record<string, unknown> | undefined): {
+  warnings: string[];
+  segments: RestrictedSegment[];
+} {
+  const warnings: string[] = [];
+  const segments: RestrictedSegment[] = [];
+  const violations = Array.isArray(route?.restriction_violations)
+    ? route.restriction_violations
+    : [];
+  for (const raw of violations) {
+    const v = raw as Record<string, unknown>;
+    const type = typeof v.type === 'string' ? v.type.replace(/_/g, ' ') : 'road restriction';
+    const names = Array.isArray(v.names) ? v.names.filter((n) => typeof n === 'string') : [];
+    const values =
+      typeof v.limit === 'number' && typeof v.vehicle_value === 'number'
+        ? ` (limit ${v.limit}, vehicle ${v.vehicle_value})`
+        : '';
+    warnings.push(
+      `Breaks a ${type} restriction${values}${names.length ? ` on ${names.join(', ')}` : ''}`,
+    );
+    if (typeof v.offset === 'number' && typeof v.length === 'number') {
+      segments.push({ offset: v.offset, length: v.length });
+    }
+  }
+  const legs = Array.isArray(route?.legs) ? route.legs : [];
+  legs.forEach((raw, index) => {
+    const legWarnings = (raw as { warnings?: unknown }).warnings;
+    for (const w of Array.isArray(legWarnings) ? legWarnings : []) {
+      const title = (w as { title?: unknown }).title;
+      if (typeof title === 'string' && title) {
+        warnings.push(legs.length > 1 ? `Leg ${index + 1}: ${title}` : title);
+      }
+    }
+  });
+  return { warnings, segments };
+}
+
 function km(meters: number): string {
   return `${(meters / 1000).toFixed(1)} km`;
 }
@@ -102,6 +149,7 @@ export const showDirections: NbTool<typeof Schema> = {
         legs.push({ distance_m: d, duration_s: t });
     }
 
+    const { warnings, segments } = routeWarnings(route);
     const mode = args.mode ?? 'car';
     const lines: string[] = [];
     if (distance !== undefined && duration !== undefined && geometry) {
@@ -118,11 +166,14 @@ export const showDirections: NbTool<typeof Schema> = {
           legs.map((l, i) => `${i + 1}) ${km(l.distance_m)}, ${minutes(l.duration_s)}`).join('; '),
       );
     }
+    if (warnings.length > 0) {
+      lines.push('Warnings:', ...warnings.map((w) => `- ${w}`));
+    }
     const ui = context?.ui ?? 'unknown';
+    // Whether the user can drag the points depends on the host letting the view call tools,
+    // which only the view knows: it tells the model itself when dragging is available.
     if (geometry && ui === 'yes') {
-      lines.push(
-        'The user sees this route on an interactive map and can drag the start, end and stops to change it.',
-      );
+      lines.push('The user sees this route on an interactive map.');
     }
 
     const result = textResult(lines.join('\n'), {
@@ -132,6 +183,8 @@ export const showDirections: NbTool<typeof Schema> = {
       ...(duration !== undefined ? { duration_s: duration } : {}),
       legs,
       ...(geometry ? { geometry, geometry_format: 'polyline' } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
+      ...(segments.length > 0 ? { restricted_segments: segments } : {}),
     });
     // As in map-view.ts: the map session goes in _meta (to the view, not the model), withheld
     // only from hosts that declared capabilities without MCP Apps.

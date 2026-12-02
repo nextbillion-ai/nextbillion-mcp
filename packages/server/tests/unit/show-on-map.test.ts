@@ -224,7 +224,8 @@ describe('show_directions', () => {
     expect(text).toContain('Route (car): 12.3 km, ~21 min');
     expect(text).toContain('Stop 1: (1.3, 103.86)');
     expect(text).toContain('Legs: 1) 5.0 km, ~10 min; 2) 7.3 km, ~11 min');
-    expect(text).toContain('can drag the start, end and stops');
+    expect(text).toContain('The user sees this route on an interactive map.');
+    expect(text).not.toContain('drag');
     expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
   });
 
@@ -246,6 +247,49 @@ describe('show_directions', () => {
     const result = await showDirections.run(ARGS, nb, { ui: 'no', issueMapSession: () => SESSION });
     expect(result._meta).toBeUndefined();
     expect((result.content[0] as { text: string }).text).not.toContain('map');
+  });
+
+  it('reports relaxed restrictions and leg warnings', async () => {
+    const route = {
+      routes: [
+        {
+          ...ROUTE.routes[0],
+          restriction_violations: [
+            {
+              type: 'max_weight',
+              limit: 10000,
+              vehicle_value: 25000,
+              names: ['Bridge Rd'],
+              offset: 1,
+              length: 1,
+            },
+          ],
+          legs: [
+            {
+              distance: { value: 5000 },
+              duration: { value: 600 },
+              warnings: [{ title: 'Origin is in a restricted area' }],
+            },
+            { distance: { value: 7345 }, duration: { value: 660 } },
+          ],
+        },
+      ],
+    };
+    const { nb } = fakeNbClient({ responses: [{ body: route }] });
+    const result = await showDirections.run({ ...ARGS, mode: 'truck' }, nb, { ui: 'yes' });
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('Warnings:');
+    expect(text).toContain(
+      '- Breaks a max weight restriction (limit 10000, vehicle 25000) on Bridge Rd',
+    );
+    expect(text).toContain('- Leg 1: Origin is in a restricted area');
+    expect(result.structuredContent).toMatchObject({
+      warnings: [
+        'Breaks a max weight restriction (limit 10000, vehicle 25000) on Bridge Rd',
+        'Leg 1: Origin is in a restricted area',
+      ],
+      restricted_segments: [{ offset: 1, length: 1 }],
+    });
   });
 
   it('caps the waypoints the map can show', () => {

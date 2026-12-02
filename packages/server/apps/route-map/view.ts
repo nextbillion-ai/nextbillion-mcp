@@ -39,11 +39,16 @@ interface RouteResult {
   distance_m?: number;
   duration_s?: number;
   geometry?: string;
+  warnings?: string[];
+  restricted_segments?: Array<{ offset: number; length: number }>;
 }
 
 const ROUTE_SOURCE = 'nb-route';
 const ROUTE_CASING = 'nb-route-casing';
 const ROUTE_LINE = 'nb-route-line';
+const RESTRICTED_SOURCE = 'nb-route-restricted';
+const RESTRICTED_LINE = 'nb-route-restricted-line';
+const RESTRICTED_COLOR: Record<Theme, string> = { light: '#D93025', dark: '#FF6B6B' };
 
 /** Pin colours: start logo blue, end logo purple, stops a smaller blue. Route line blue. */
 function colors(theme: Theme): { start: string; end: string; stop: string; line: string } {
@@ -65,11 +70,15 @@ let current:
       theme: Theme;
       /** The route line as [lng, lat] pairs (empty when there is no route). */
       line: Array<[number, number]>;
+      /** Stretches of the line that break road restrictions. */
+      restricted: Array<Array<[number, number]>>;
     }
   | undefined;
 let theme: Theme = 'light';
 /** The last request: the points on screen in order (start, stops, end) and the options. */
 let request: RouteRequest | undefined;
+/** The result whose route is on screen, to go back to after a failed drag. */
+let lastGood: RouteResult | undefined;
 /** Increases with every drag, so a slow recalculation cannot overwrite a newer one. */
 let dragSeq = 0;
 
@@ -105,6 +114,38 @@ function decodePolyline(encoded: string): Array<[number, number]> {
     out.push([lng / 1e5, lat / 1e5]);
   }
   return out;
+}
+
+/**
+ * Makes longitudes continuous (179.9 then 180.1, not -179.9) so a route across the
+ * antimeridian is drawn and fitted locally instead of around the world.
+ */
+function unwrap(line: Array<[number, number]>): Array<[number, number]> {
+  let shift = 0;
+  return line.map(([lng, lat], i) => {
+    if (i > 0) {
+      const prev = line[i - 1]![0];
+      if (lng - prev > 180) shift -= 360;
+      else if (prev - lng > 180) shift += 360;
+    }
+    return [lng + shift, lat];
+  });
+}
+
+function routeLine(result: RouteResult): {
+  line: Array<[number, number]>;
+  restricted: Array<Array<[number, number]>>;
+} {
+  const line = result.geometry ? unwrap(decodePolyline(result.geometry)) : [];
+  const restricted = (result.restricted_segments ?? [])
+    .map((s) => line.slice(s.offset, s.offset + s.length + 1))
+    .filter((part) => part.length > 1);
+  return { line, restricted };
+}
+
+function showWarnings(result: RouteResult): void {
+  if (result.warnings?.length) showStatus(`⚠ ${result.warnings.join(' · ')}`);
+  else hideStatus();
 }
 
 function pointsOf(req: RouteRequest): Coordinate[] {
@@ -144,8 +185,12 @@ function renderList(points: Coordinate[]): void {
     const item = document.createElement('li');
     item.textContent = `${pointName(index, points.length)} (${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)})`;
     item.addEventListener('click', () => {
-      current?.map.flyTo({ center: { lat: p.latitude, lng: p.longitude }, zoom: 15 });
-      current?.markers[index]?.togglePopup();
+      if (!current) return;
+      const target = request ? (pointsOf(request)[index] ?? p) : p;
+      current.map.flyTo({ center: { lat: target.latitude, lng: target.longitude }, zoom: 15 });
+      // Bring this pin to the front: in a round trip the end pin covers the start pin.
+      current.markers.forEach((m, i) => (m.getElement().style.zIndex = i === index ? '1' : ''));
+      current.markers[index]?.togglePopup();
     });
     listEl.appendChild(item);
   });
@@ -153,8 +198,9 @@ function renderList(points: Coordinate[]): void {
 
 function render(result: RouteResult, session: MapSession | undefined): void {
   request = result.request;
+  lastGood = result;
   dragSeq++;
-  hideStatus();
+  showWarnings(result);
   current?.map.remove();
   current = undefined;
   summaryEl.textContent = summaryText(result);
@@ -169,7 +215,7 @@ function render(result: RouteResult, session: MapSession | undefined): void {
     return;
   }
   try {
-    drawMap(nb, session, points, result.geometry ? decodePolyline(result.geometry) : []);
+    drawMap(nb, session, points, routeLine(result));
   } catch (error) {
     // E.g. no working WebGL: the summary and points are still shown.
     console.error(error);
@@ -182,8 +228,9 @@ function drawMap(
   nb: NbSdk,
   session: MapSession,
   points: Coordinate[],
-  line: Array<[number, number]>,
+  route: { line: Array<[number, number]>; restricted: Array<Array<[number, number]>> },
 ): void {
+  const { line, restricted } = route;
   mapEl.style.display = '';
   nb.setApiKey(session.token);
   const nbmap = new nb.maps.Map({
@@ -211,7 +258,8 @@ function drawMap(
       marker.on('dragend', () => void onDragEnd(index, marker.getLngLat()));
       return marker;
     });
-    current = { map, markers, session, theme, line };
+    current = { map, markers, session, theme, line, restricted };
+    if (draggable) announceDragging();
   } catch (error) {
     map.remove();
     throw error;
@@ -219,7 +267,7 @@ function drawMap(
   // Fires for the first style and again after every theme switch (setStyle drops layers).
   map.on('style.load', () => drawRoute());
   map.on('load', () => {
-    const fit = line.length > 1 ? line : points.map((p) => [p.longitude, p.latitude]);
+    const fit: number[][] = line.length > 1 ? line : points.map((p) => [p.longitude, p.latitude]);
     const lngs = fit.map((c) => c[0]!);
     const lats = fit.map((c) => c[1]!);
     map.fitBounds(
@@ -246,9 +294,15 @@ function drawRoute(): void {
     properties: {},
     geometry: { type: 'LineString', coordinates: line },
   };
+  const restrictedData = {
+    type: 'Feature',
+    properties: {},
+    geometry: { type: 'MultiLineString', coordinates: current.restricted },
+  };
   const source = map.getSource(ROUTE_SOURCE);
   if (source) {
     source.setData(data);
+    map.getSource(RESTRICTED_SOURCE)?.setData(restrictedData);
   } else {
     // Below the first label layer, so street names stay readable on top of the route.
     const firstSymbol = map.getStyle()?.layers?.find((l) => l.type === 'symbol')?.id;
@@ -270,6 +324,17 @@ function drawRoute(): void {
         source: ROUTE_SOURCE,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': colors(current.theme).line, 'line-width': 5 },
+      },
+      firstSymbol,
+    );
+    map.addSource(RESTRICTED_SOURCE, { type: 'geojson', data: restrictedData });
+    map.addLayer(
+      {
+        id: RESTRICTED_LINE,
+        type: 'line',
+        source: RESTRICTED_SOURCE,
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': RESTRICTED_COLOR[current.theme], 'line-width': 5 },
       },
       firstSymbol,
     );
@@ -295,6 +360,7 @@ function setTheme(next: Theme): void {
   } else if (current.map.getLayer(ROUTE_LINE)) {
     current.map.setPaintProperty(ROUTE_LINE, 'line-color', colors(next).line);
     current.map.setPaintProperty(ROUTE_CASING, 'line-color', CASING_COLOR[next]);
+    current.map.setPaintProperty(RESTRICTED_LINE, 'line-color', RESTRICTED_COLOR[next]);
   }
 }
 
@@ -334,12 +400,27 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
     if (seq !== dragSeq) return;
   }
   if (!outcome) {
-    summaryEl.textContent = 'The route could not be recalculated.';
+    // E.g. Directions rejected the point (HTTP 422, not routable): put the points back
+    // where the route on screen still goes through them.
+    const back = lastGood?.request ?? request;
+    request = back;
+    if (lastGood) showWarnings(lastGood);
+    const restored = pointsOf(back);
+    current?.markers.forEach((m, i) => {
+      const p = restored[i];
+      if (p) m.setLngLat({ lat: p.latitude, lng: p.longitude });
+    });
+    renderList(restored);
+    summaryEl.textContent = 'No route through that point; it was moved back.';
     return;
   }
+  lastGood = outcome;
   summaryEl.textContent = summaryText(outcome);
+  showWarnings(outcome);
   if (current) {
-    current.line = outcome.geometry ? decodePolyline(outcome.geometry) : [];
+    const route = routeLine(outcome);
+    current.line = route.line;
+    current.restricted = route.restricted;
     if (current.map.getSource(ROUTE_SOURCE)) drawRoute();
   }
 
@@ -354,13 +435,30 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
             type: 'text',
             text:
               `The user moved ${movedName(index, points.length)} on the route map. ` +
-              `Points now: ${described}. New route: ${summaryText(outcome)}. Use this route ` +
+              `Points now: ${described}. New route: ${summaryText(outcome)}.` +
+              (outcome.warnings?.length ? ` Warnings: ${outcome.warnings.join('; ')}.` : '') +
+              ' Use this route ' +
               'when the user refers to the route on the map.',
           },
         ],
       })
       .catch((error: unknown) => console.error(error));
   }
+}
+
+/** Tells the model the user can move the points (only when the host lets the view call tools). */
+function announceDragging(): void {
+  if (!app.getHostCapabilities()?.updateModelContext) return;
+  void app
+    .updateModelContext({
+      content: [
+        {
+          type: 'text',
+          text: 'The user can drag the start, end and stops on the route map to change the route.',
+        },
+      ],
+    })
+    .catch((error: unknown) => console.error(error));
 }
 
 function isRouteResult(value: unknown): value is RouteResult {
