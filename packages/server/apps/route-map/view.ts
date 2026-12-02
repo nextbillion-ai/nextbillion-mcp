@@ -490,14 +490,18 @@ function isRouteResult(value: unknown): value is RouteResult {
   );
 }
 
-const app = new App({ name: 'NextBillion.ai route map', version: '1.0.0' });
+const app = new App(
+  { name: 'NextBillion.ai route map', version: '1.0.0' },
+  { availableDisplayModes: ['inline', 'fullscreen'] },
+);
 const theming = followTheme(app, setTheme);
 /** Re-frames the current route; called after the host enlarges or shrinks the view. */
 let refit: (() => void) | undefined;
-const display = followDisplay(app, () => {
-  if (!current) return;
-  current.map.resize();
-  refit?.();
+const display = followDisplay(app, mapEl, {
+  resize: () => current?.map.resize(),
+  refit: () => {
+    if (current) refit?.();
+  },
 });
 
 app.ontoolresult = (result) => {

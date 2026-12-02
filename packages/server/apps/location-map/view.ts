@@ -156,9 +156,10 @@ function addMarkers(
   markers[0]!.on('dragend', () => void onDragEnd(markers[0]!.getLngLat()));
   current = { map, markers, popups, session, theme };
   refit = () => {
-    if (places.length < 2) return;
-    const lats = places.map((p) => p.latitude);
-    const lngs = places.map((p) => p.longitude);
+    // Frame the pins where they are now (the top one may have been dragged).
+    if (markers.length < 2) return;
+    const lats = markers.map((m) => m.getLngLat().lat);
+    const lngs = markers.map((m) => m.getLngLat().lng);
     map.fitBounds(
       [
         [Math.min(...lngs), Math.min(...lats)],
@@ -168,7 +169,7 @@ function addMarkers(
     );
   };
   map.on('load', () => {
-    refit?.();
+    if (places.length > 1) refit?.();
     markers[0]?.togglePopup();
   });
   map.on('error', () => {
@@ -266,15 +267,19 @@ function isPlace(value: unknown): value is MappedPlace {
   );
 }
 
-const app = new App({ name: 'NextBillion.ai location map', version: '1.0.0' });
+const app = new App(
+  { name: 'NextBillion.ai location map', version: '1.0.0' },
+  { availableDisplayModes: ['inline', 'fullscreen'] },
+);
 
 const theming = followTheme(app, setTheme);
 /** Re-frames the current result; called after the host enlarges or shrinks the view. */
 let refit: (() => void) | undefined;
-const display = followDisplay(app, () => {
-  if (!current) return;
-  current.map.resize();
-  refit?.();
+const display = followDisplay(app, mapEl, {
+  resize: () => current?.map.resize(),
+  refit: () => {
+    if (current) refit?.();
+  },
 });
 
 app.ontoolresult = (result) => {

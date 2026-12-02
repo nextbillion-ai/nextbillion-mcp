@@ -75,9 +75,10 @@ export function mapPageHtml(title: string, viewScript: string): string {
   #summary { padding: 8px 12px 0; font-weight: 600; }
   #summary:empty { display: none; }
   /* Enlarged by the host: the map takes all the height the text below does not need. */
-  :root[data-display="fullscreen"] body { height: var(--nb-full-height, 100vh); display: flex; flex-direction: column; overflow: hidden; }
-  :root[data-display="fullscreen"] #map { flex: 1 1 auto; height: auto; min-height: 240px; }
-  :root[data-display="fullscreen"] #list { flex: 0 1 auto; max-height: 30vh; overflow-y: auto; }
+  :root[data-display="fullscreen"] body { height: var(--nb-full-height, 100vh); display: flex; flex-direction: column; overflow-y: auto; }
+  :root[data-display="fullscreen"] body > * { flex: 0 0 auto; }
+  :root[data-display="fullscreen"] #map { flex: 1 1 auto; height: auto; min-height: min(240px, 50vh); }
+  :root[data-display="fullscreen"] #list { max-height: 30vh; overflow-y: auto; }
   /* Popup colours follow the theme (the SDK stylesheet fixes a white background). */
   .maplibregl-popup-content { background: var(--nb-popup-bg); color: var(--nb-popup-text); padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
   .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--nb-popup-bg); }

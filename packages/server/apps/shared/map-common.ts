@@ -173,13 +173,30 @@ export function followTheme(
   };
 }
 
+/** How long after a display-mode switch size changes still re-frame the map (the host
+ * may resize the iframe in steps, before or after it announces the new mode). */
+const REFRAME_WINDOW_MS = 1000;
+
 /**
  * Lets the map fill the host's container when the host shows the view enlarged
  * (displayMode "fullscreen"): sets `data-display` and `--nb-full-height` on <html> for the
- * page CSS, then calls `resize` so the map redraws at its new size. Chains onto any
- * hostcontextchanged handler already set (followTheme), so call it after that.
+ * page CSS. The map canvas follows the actual size of `mapEl` (a ResizeObserver: the list,
+ * a warning or the host can change it at any time) through `resize`. Only a display-mode
+ * switch re-frames the result (`refit`), using the final size; a size change within the
+ * same mode keeps the user's camera. Chains onto any hostcontextchanged handler already
+ * set (followTheme), so call it after that.
  */
-export function followDisplay(app: App, resize: () => void): { connected(): void } {
+export function followDisplay(
+  app: App,
+  mapEl: HTMLElement,
+  hooks: { resize(): void; refit(): void },
+): { connected(): void } {
+  let mode: string | undefined;
+  let reframeUntil = 0;
+  new ResizeObserver(() => {
+    hooks.resize();
+    if (Date.now() < reframeUntil) hooks.refit();
+  }).observe(mapEl);
   const apply = (context: McpUiHostContext | undefined): void => {
     const root = document.documentElement;
     const full = context?.displayMode === 'fullscreen';
@@ -188,7 +205,13 @@ export function followDisplay(app: App, resize: () => void): { connected(): void
     root.dataset.display = full ? 'fullscreen' : 'inline';
     if (full) root.style.setProperty('--nb-full-height', height ? `${height}px` : '100vh');
     else root.style.removeProperty('--nb-full-height');
-    resize();
+    const next = full ? 'fullscreen' : 'inline';
+    if (mode !== undefined && next !== mode) {
+      reframeUntil = Date.now() + REFRAME_WINDOW_MS;
+      hooks.resize();
+      hooks.refit();
+    }
+    mode = next;
   };
   const previous = app.onhostcontextchanged;
   app.onhostcontextchanged = (context) => {
