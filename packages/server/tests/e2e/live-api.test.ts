@@ -8,7 +8,7 @@ import { isochrone } from '../../src/tools/routing/isochrone.js';
 
 /**
  * Smoke tests against the live NextBillion API. Only run when NBAI_API_KEY is set
- * (CI provides it as a secret on the nightly schedule). These catch upstream API
+ * (CI provides it as a secret on manual workflow runs). These catch upstream API
  * changes that unit tests with recorded fixtures cannot see.
  */
 const apiKey = process.env.NBAI_API_KEY;
