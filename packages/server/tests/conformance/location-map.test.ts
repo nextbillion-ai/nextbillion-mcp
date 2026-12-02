@@ -57,13 +57,26 @@ function makeApp(): { app: FetchApp; upstream: Upstream[] } {
           JSON.stringify({
             version: 8,
             sources: { nb: { type: 'vector', url: 'https://api.nb.test/tiles/v3/tiles.json' } },
-            glyphs: 'https://api.nb.test/maps/fonts/{fontstack}/{range}.pbf',
+            glyphs: 'https://api.nb.test/fonts/{fontstack}/{range}.pbf',
             sprite: 'https://api.nb.test/maps/sprites/streets',
           }),
           { headers: { 'content-type': 'application/json' } },
         );
       }
       if (url.pathname.includes('missing')) return new Response(`no ${url}`, { status: 404 });
+      if (url.pathname.includes('stall')) {
+        // Headers arrive, then the body fails (as when the fetch timeout fires mid-body).
+        const body = new ReadableStream({
+          start(controller) {
+            controller.error(new Error(`timed out reading ${url}`));
+          },
+        });
+        return new Response(body, {
+          headers: {
+            'content-type': url.pathname.endsWith('.json') ? 'application/json' : 'image/png',
+          },
+        });
+      }
       return new Response(new Uint8Array([1, 2, 3]), {
         headers: { 'content-type': 'application/x-protobuf' },
       });
@@ -211,7 +224,7 @@ describe('location map (MCP Apps)', () => {
     const body = await style.text();
     expect(JSON.parse(body)).toMatchObject({
       sources: { nb: { url: 'https://mcp.test/map-proxy/tiles/v3/tiles.json' } },
-      glyphs: 'https://mcp.test/map-proxy/maps/fonts/{fontstack}/{range}.pbf',
+      glyphs: 'https://mcp.test/map-proxy/fonts/{fontstack}/{range}.pbf',
       sprite: 'https://mcp.test/map-proxy/maps/sprites/streets',
     });
     expect(body).not.toContain(KEY);
@@ -235,6 +248,24 @@ describe('location map (MCP Apps)', () => {
     );
     expect(missing.status).toBe(404);
     expect(await missing.text()).not.toContain(KEY);
+
+    // The documented glyph route (/fonts/...) goes through too.
+    const glyphs = await app.fetch(
+      new Request(
+        `https://mcp.test/map-proxy/fonts/Noto%20Sans%20Regular/0-255.pbf?key=${encodeURIComponent(session.token)}`,
+      ),
+    );
+    expect(glyphs.status).toBe(200);
+    expect(upstream.at(-1)!.url.pathname).toBe('/fonts/Noto%20Sans%20Regular/0-255.pbf');
+
+    // A body that fails mid-read is a 502, not an unhandled error.
+    for (const path of ['tiles/stall.png', 'tiles/stall.json']) {
+      const stalled = await app.fetch(
+        new Request(`https://mcp.test/map-proxy/${path}?key=${encodeURIComponent(session.token)}`),
+      );
+      expect(stalled.status).toBe(502);
+      expect(await stalled.text()).not.toContain(KEY);
+    }
   });
 
   it('refuses map data without a valid map session or outside the map paths', async () => {

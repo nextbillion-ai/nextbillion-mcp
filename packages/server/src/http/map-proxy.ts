@@ -21,7 +21,7 @@ export const MAP_PROXY_PREFIX = '/map-proxy';
 export const MAP_SESSION_TTL_SECONDS = 3600;
 
 /** Upstream paths the proxy forwards. Everything else is refused (it is not a general API proxy). */
-const ALLOWED_UPSTREAM_PATH = /^\/(maps|tiles)\//;
+const ALLOWED_UPSTREAM_PATH = /^\/(maps|tiles|fonts)\//;
 
 /** Largest upstream response the proxy passes on (vector tiles are well under 1 MB). */
 const MAX_UPSTREAM_BYTES = 8 * 1024 * 1024;
@@ -127,7 +127,13 @@ export async function handleMapProxy(
   };
 
   if (/json/i.test(contentType)) {
-    const text = await upstream.text();
+    let text: string;
+    try {
+      text = await upstream.text();
+    } catch {
+      // The timeout can fire while the body is still streaming.
+      return refuse(502, 'upstream_unavailable');
+    }
     if (text.length > MAX_UPSTREAM_BYTES) return refuse(502, 'upstream_too_large');
     const proxied = rewriteUpstreamUrls(text, upstreamBase, options.origin + MAP_PROXY_PREFIX);
     return new Response(request.method === 'HEAD' ? null : scrubKey(proxied, session.k), {
@@ -142,7 +148,12 @@ export async function handleMapProxy(
     return refuse(502, 'upstream_too_large');
   }
   // fetch() has already decoded the body, so the upstream content-encoding is not forwarded.
-  const bytes = new Uint8Array(await upstream.arrayBuffer());
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = new Uint8Array(await upstream.arrayBuffer());
+  } catch {
+    return refuse(502, 'upstream_unavailable');
+  }
   if (bytes.byteLength > MAX_UPSTREAM_BYTES) return refuse(502, 'upstream_too_large');
   return new Response(request.method === 'HEAD' ? null : bytes, { status: 200, headers });
 }

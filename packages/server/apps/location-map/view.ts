@@ -94,48 +94,16 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
     mapEl.style.display = 'none';
     if (session !== undefined) showStatus('The NextBillion.ai map could not be loaded.');
   } else {
-    mapEl.style.display = '';
-    nb.setApiKey(session.token);
-    const first = places[0]!;
-    const nbmap = new nb.maps.Map({
-      container: mapEl,
-      style: session.styleUrl,
-      center: { lat: first.latitude, lng: first.longitude },
-      zoom: 15,
-    });
-    const map = nbmap.map;
-    const popups: NbPopup[] = [];
-    const markers = places.map((place, index) => {
-      const popup = new nb.maps.Popup({ offset: 25, closeButton: false }).setText(place.label);
-      popups.push(popup);
-      return new nb.maps.Marker(
-        index === 0 ? { draggable: true } : { color: '#8a94a6', scale: 0.8 },
-      )
-        .setLngLat({ lat: place.latitude, lng: place.longitude })
-        .setPopup(popup)
-        .addTo(map);
-    });
-    markers[0]!.on('dragend', () => void onDragEnd(markers[0]!.getLngLat()));
-    current = { map, markers, popups, session };
-    map.on('load', () => {
-      if (places.length > 1) {
-        const lats = places.map((p) => p.latitude);
-        const lngs = places.map((p) => p.longitude);
-        map.fitBounds(
-          [
-            [Math.min(...lngs), Math.min(...lats)],
-            [Math.max(...lngs), Math.max(...lats)],
-          ],
-          { padding: 60, maxZoom: 16, duration: 0 },
-        );
-      }
-      markers[0]?.togglePopup();
-    });
-    map.on('error', () => {
-      if (current && Date.now() / 1000 >= current.session.expiresAt) {
-        showStatus('This map has expired. Ask again to see it.');
-      }
-    });
+    try {
+      drawMap(nb, session, places);
+    } catch (error) {
+      // E.g. no working WebGL: the matches are still listed below.
+      console.error(error);
+      current?.map.remove();
+      current = undefined;
+      mapEl.style.display = 'none';
+      showStatus('The NextBillion.ai map could not be loaded.');
+    }
   }
 
   places.forEach((place, index) => {
@@ -152,6 +120,49 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
   });
 }
 
+function drawMap(nb: NbSdk, session: MapSession, places: MappedPlace[]): void {
+  mapEl.style.display = '';
+  nb.setApiKey(session.token);
+  const first = places[0]!;
+  const nbmap = new nb.maps.Map({
+    container: mapEl,
+    style: session.styleUrl,
+    center: { lat: first.latitude, lng: first.longitude },
+    zoom: 15,
+  });
+  const map = nbmap.map;
+  const popups: NbPopup[] = [];
+  const markers = places.map((place, index) => {
+    const popup = new nb.maps.Popup({ offset: 25, closeButton: false }).setText(place.label);
+    popups.push(popup);
+    return new nb.maps.Marker(index === 0 ? { draggable: true } : { color: '#8a94a6', scale: 0.8 })
+      .setLngLat({ lat: place.latitude, lng: place.longitude })
+      .setPopup(popup)
+      .addTo(map);
+  });
+  markers[0]!.on('dragend', () => void onDragEnd(markers[0]!.getLngLat()));
+  current = { map, markers, popups, session };
+  map.on('load', () => {
+    if (places.length > 1) {
+      const lats = places.map((p) => p.latitude);
+      const lngs = places.map((p) => p.longitude);
+      map.fitBounds(
+        [
+          [Math.min(...lngs), Math.min(...lats)],
+          [Math.max(...lngs), Math.max(...lats)],
+        ],
+        { padding: 60, maxZoom: 16, duration: 0 },
+      );
+    }
+    markers[0]?.togglePopup();
+  });
+  map.on('error', () => {
+    if (current && Date.now() / 1000 >= current.session.expiresAt) {
+      showStatus('This map has expired. Ask again to see it.');
+    }
+  });
+}
+
 /**
  * The user dropped the top marker somewhere else: look up the address there (through the
  * host, with show_location, which also renews the map session) and tell the model.
@@ -159,7 +170,8 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
 async function onDragEnd(lngLat: { lat: number; lng: number }): Promise<void> {
   const seq = ++dragSeq;
   const latitude = Number(lngLat.lat.toFixed(6));
-  const longitude = Number(lngLat.lng.toFixed(6));
+  // A drag across the antimeridian yields longitudes beyond ±180; tools accept [-180, 180].
+  const longitude = Number((((((lngLat.lng + 180) % 360) + 360) % 360) - 180).toFixed(6));
   let place: MappedPlace = { label: `${latitude}, ${longitude}`, latitude, longitude };
   updateTop(place, 'Looking up the address…');
 

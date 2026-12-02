@@ -50,7 +50,8 @@ async function handle(app: FetchApp, req: IncomingMessage, res: ServerResponse):
       logRequest(method, path, response.status, started);
     }
   } catch (error) {
-    logError(`${method} ${path} failed`, error);
+    // The query string can carry credentials (the map proxy's `key`): never log it.
+    logError(`${method} ${path.split('?')[0]} failed`, error);
     if (!res.headersSent) {
       res.statusCode = 500;
       res.setHeader('content-type', 'application/json');
