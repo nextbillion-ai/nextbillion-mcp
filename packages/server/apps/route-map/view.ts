@@ -332,11 +332,11 @@ function drawMap(
   map.on('style.load', () => drawRoute());
   refit = () => {
     // After a drag the route and markers have moved: frame what is drawn now.
+    // The pins too: Directions may snap a point to a road, leaving its pin (and label)
+    // outside the line's bounds.
     const drawn = current?.line ?? line;
-    const fit: number[][] =
-      drawn.length > 1
-        ? drawn
-        : (current?.markers ?? []).map((m) => [m.getLngLat().lng, m.getLngLat().lat]);
+    const pins = (current?.markers ?? []).map((m) => [m.getLngLat().lng, m.getLngLat().lat]);
+    const fit: number[][] = [...(drawn.length > 1 ? drawn : []), ...pins];
     if (fit.length === 0) return;
     const lngs = fit.map((c) => c[0]!);
     const lats = fit.map((c) => c[1]!);

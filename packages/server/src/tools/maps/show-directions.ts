@@ -145,19 +145,28 @@ function point(c: Coordinate): string {
   return `(${c.latitude}, ${c.longitude})`;
 }
 
+/** How long the route waits for address lookups still pending once it is calculated. */
+const NAMES_GRACE_MS = 1500;
+
 /**
- * The nearest address of each point (reverse geocoding, in parallel), or undefined where
- * none is found or the lookup fails: names are a label, never a reason to fail the route.
+ * Starts a lookup of each point's nearest address (reverse geocoding, in parallel). `names`
+ * fills in as lookups finish; undefined where none is found or the lookup fails: names are
+ * a label, never a reason to fail or delay the route.
  */
-async function pointNames(nb: NbClient, points: Coordinate[]): Promise<Array<string | undefined>> {
-  return Promise.all(
-    points.map((p) =>
+function lookUpNames(
+  nb: NbClient,
+  points: Coordinate[],
+): { names: Array<string | undefined>; done: Promise<void> } {
+  const names: Array<string | undefined> = points.map(() => undefined);
+  const done = Promise.all(
+    points.map((p, i) =>
       nb
         .getJson<{ items?: unknown[] }>('/revgeocode', { at: toLatLng(p) })
-        .then((r) => toPlaces(r.items)[0]?.label)
+        .then((r) => (names[i] = toPlaces(r.items)[0]?.label))
         .catch(() => undefined),
     ),
-  );
+  ).then(() => undefined);
+  return { names, done };
 }
 
 /** "(lat, lng)", after the point's address when it has one. */
@@ -217,8 +226,16 @@ export const showDirections: NbTool<typeof Schema> = {
         geometry: 'polyline',
       },
     );
-    const namesRequest = pointNames(nb, [args.origin, ...waypoints, args.destination]);
-    const [response, names] = await Promise.all([routeRequest, namesRequest]);
+    const lookup = lookUpNames(nb, [args.origin, ...waypoints, args.destination]);
+    const response = await routeRequest;
+    // A stalled lookup must not hold the route: wait briefly, then use what has arrived.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      lookup.done,
+      new Promise<void>((resolve) => (timer = setTimeout(resolve, NAMES_GRACE_MS))),
+    ]);
+    clearTimeout(timer);
+    const names = [...lookup.names];
     const route = response.routes?.[0];
     const distance = typeof route?.distance === 'number' ? route.distance : undefined;
     const duration = typeof route?.duration === 'number' ? route.duration : undefined;

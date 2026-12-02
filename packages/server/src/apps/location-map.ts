@@ -112,6 +112,8 @@ export function mapPageHtml(title: string, viewScript: string): string {
   .maplibregl-popup-anchor-top .maplibregl-popup-tip, .maplibregl-popup-anchor-top-left .maplibregl-popup-tip, .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--nb-popup-bg); }
   .nb-label .maplibregl-popup-content { padding: 2px 8px; font-size: 12px; font-weight: 600; }
   .nb-label .maplibregl-popup-tip { display: none; }
+  /* Labels never take a drag or click meant for a pin underneath. */
+  .nb-label, .nb-label .maplibregl-popup-content { pointer-events: none; }
   .nb-coords { opacity: .65; }
   .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--nb-popup-bg); }
   .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--nb-popup-bg); }

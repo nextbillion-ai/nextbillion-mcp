@@ -8,6 +8,7 @@ import {
   showIsochrone,
 } from '../../src/tools/maps/show-isochrone.js';
 import { showLocation } from '../../src/tools/maps/show-location.js';
+import { NbClient } from '../../src/nbclient/client.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 
 const SESSION = {
@@ -243,6 +244,22 @@ describe('show_directions', () => {
       'ai.nextbillion/mapSession': SESSION,
       'ai.nextbillion/routeOptions': ROUTE_OPTIONS,
     });
+  });
+
+  it('does not let a stalled address lookup hold the route', async () => {
+    const fetchFn: typeof fetch = async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/revgeocode') return new Promise<Response>(() => {});
+      return new Response(JSON.stringify(ROUTE), {
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const nb = new NbClient({ apiKey: 'k', fetchFn, sleepFn: async () => {} });
+    const started = Date.now();
+    const result = await showDirections.run(ARGS, nb, { ui: 'yes' });
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect((result.structuredContent as { names: unknown }).names).toEqual([null, null, null]);
+    expect((result.content[0] as { text: string }).text).toContain('Route (car): 12.3 km');
   });
 
   it('reports no route but still shows the points', async () => {
