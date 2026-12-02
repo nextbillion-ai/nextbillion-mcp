@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { uiSupport } from '../../src/core/server.js';
-import { showLocationOnMap } from '../../src/tools/maps/show-location-on-map.js';
-import { ToolInputError } from '../../src/tools/types.js';
+import { showAddress } from '../../src/tools/maps/show-address.js';
+import { showLocation } from '../../src/tools/maps/show-location.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 
 const SESSION = {
@@ -10,17 +10,8 @@ const SESSION = {
   expiresAt: 1,
 };
 
-describe('show_location_on_map', () => {
-  it('needs exactly one of query and coordinate', async () => {
-    const { nb, requests } = fakeNbClient();
-    await expect(showLocationOnMap.run({}, nb)).rejects.toBeInstanceOf(ToolInputError);
-    await expect(
-      showLocationOnMap.run({ query: 'x', coordinate: { latitude: 1, longitude: 2 } }, nb),
-    ).rejects.toBeInstanceOf(ToolInputError);
-    expect(requests).toHaveLength(0);
-  });
-
-  it('geocodes a query with three candidates by default', async () => {
+describe('show_address', () => {
+  it('geocodes an address with three candidates by default', async () => {
     const { nb, requests } = fakeNbClient({
       responses: [
         {
@@ -28,7 +19,7 @@ describe('show_location_on_map', () => {
         },
       ],
     });
-    const result = await showLocationOnMap.run({ query: 'A street', country_codes: ['sgp'] }, nb, {
+    const result = await showAddress.run({ address: 'A street', country_codes: ['sgp'] }, nb, {
       ui: 'yes',
       issueMapSession: () => SESSION,
     });
@@ -42,10 +33,44 @@ describe('show_location_on_map', () => {
       query: 'A street',
       places: [{ label: 'A', latitude: 1, longitude: 2 }],
     });
+    expect((result.content[0] as { text: string }).text).toContain('can drag it');
     expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
   });
 
-  it('marks a coordinate where it is, labelled with the nearest address', async () => {
+  it('needs an address', async () => {
+    expect(showAddress.inputSchema.safeParse({}).success).toBe(false);
+    expect(
+      showAddress.inputSchema.safeParse({ coordinate: { latitude: 1, longitude: 2 } }).success,
+    ).toBe(false);
+  });
+
+  it('reports no match without a map session', async () => {
+    const { nb } = fakeNbClient({ responses: [{ body: { items: [] } }] });
+    const result = await showAddress.run({ address: 'nowhere' }, nb, {
+      ui: 'yes',
+      issueMapSession: () => SESSION,
+    });
+    expect((result.content[0] as { text: string }).text).toContain('No location found');
+    expect(result._meta).toBeUndefined();
+  });
+
+  it('gives no map session to hosts that did not declare MCP Apps', async () => {
+    const { nb } = fakeNbClient({
+      responses: [{ body: { items: [{ title: 'A', position: { lat: 1, lng: 2 } }] } }],
+    });
+    for (const ui of ['no', 'unknown'] as const) {
+      const result = await showAddress.run({ address: 'A' }, nb, {
+        ui,
+        issueMapSession: () => SESSION,
+      });
+      expect(result._meta).toBeUndefined();
+      expect((result.content[0] as { text: string }).text).not.toContain('map');
+    }
+  });
+});
+
+describe('show_location', () => {
+  it('marks the coordinate where it is, labelled with the nearest address', async () => {
     const { nb, requests } = fakeNbClient({
       responses: [
         {
@@ -55,23 +80,30 @@ describe('show_location_on_map', () => {
         },
       ],
     });
-    const result = await showLocationOnMap.run({ coordinate: { latitude: 1, longitude: 2 } }, nb);
+    const result = await showLocation.run(
+      { coordinate: { latitude: 1, longitude: 2 }, language: 'en-US' },
+      nb,
+      { ui: 'yes', issueMapSession: () => SESSION },
+    );
     expect(requests[0]!.url.pathname).toBe('/revgeocode');
     expect(requests[0]!.url.searchParams.get('at')).toBe('1,2');
+    expect(requests[0]!.url.searchParams.get('lang')).toBe('en-US');
     expect(result.structuredContent).toEqual({
       places: [{ label: 'Nearby St 1', latitude: 1, longitude: 2 }],
     });
-    expect(result._meta).toBeUndefined(); // no issuer: no map session
+    expect((result.content[0] as { text: string }).text).toMatch(
+      /^Location: Nearby St 1 \(1, 2\)\nThe user sees this location as a marker on an interactive map and can drag it/,
+    );
+    expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
   });
 
-  it('reports no match without a map session', async () => {
+  it('labels a spot without an address with its coordinate', async () => {
     const { nb } = fakeNbClient({ responses: [{ body: { items: [] } }] });
-    const result = await showLocationOnMap.run({ query: 'nowhere' }, nb, {
-      ui: 'yes',
-      issueMapSession: () => SESSION,
+    const result = await showLocation.run({ coordinate: { latitude: 1, longitude: 2 } }, nb);
+    expect(result.structuredContent).toEqual({
+      places: [{ label: '1, 2', latitude: 1, longitude: 2 }],
     });
-    expect((result.content[0] as { text: string }).text).toContain('No location found');
-    expect(result._meta).toBeUndefined();
+    expect(result._meta).toBeUndefined(); // no context: no map session
   });
 });
 

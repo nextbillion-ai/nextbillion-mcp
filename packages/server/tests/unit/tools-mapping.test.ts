@@ -48,7 +48,8 @@ describe('tool registry', () => {
       'postcode_lookup',
       'search_along_route',
       'search_documentation',
-      'show_location_on_map',
+      'show_address',
+      'show_location',
       'static_map_image',
       'static_route_map',
     ]);

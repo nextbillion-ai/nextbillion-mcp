@@ -109,8 +109,8 @@ afterEach(async () => {
 
 async function showMap(client: Client) {
   return client.callTool({
-    name: 'show_location_on_map',
-    arguments: { query: '1 Raffles Place', country_codes: ['SGP'] },
+    name: 'show_address',
+    arguments: { address: '1 Raffles Place', country_codes: ['SGP'] },
   });
 }
 
@@ -124,8 +124,11 @@ describe('location map (MCP Apps)', () => {
     expect(client.getServerCapabilities()?.extensions?.[UI_EXTENSION_ID]).toEqual({
       mimeTypes: [MCP_APP_MIME_TYPE],
     });
-    const tool = (await client.listTools()).tools.find((t) => t.name === 'show_location_on_map');
-    expect(tool?._meta).toMatchObject({ ui: { resourceUri: LOCATION_MAP_URI } });
+    const tools = (await client.listTools()).tools;
+    for (const name of ['show_address', 'show_location']) {
+      const tool = tools.find((t) => t.name === name);
+      expect(tool?._meta).toMatchObject({ ui: { resourceUri: LOCATION_MAP_URI } });
+    }
 
     const listed = (await client.listResources()).resources;
     expect(listed.map((r) => r.uri)).toEqual([LOCATION_MAP_URI]);

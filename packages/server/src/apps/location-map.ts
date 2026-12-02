@@ -3,7 +3,7 @@ import { LOCATION_MAP_VIEW_SCRIPT } from './generated/location-map-view.js';
 /**
  * The interactive location map: an MCP Apps view (https://modelcontextprotocol.io/extensions/apps)
  * that hosts such as Claude and ChatGPT render in a sandboxed iframe next to the result of
- * `show_location_on_map`. It draws the matches with the NextBillion.ai Web SDK, loaded from
+ * `show_address` and `show_location`. It draws the matches with the NextBillion.ai Web SDK, loaded from
  * its CDN; map data comes through this server's map proxy (http/map-proxy.ts).
  *
  * The view's code lives in apps/location-map/view.ts and is bundled into

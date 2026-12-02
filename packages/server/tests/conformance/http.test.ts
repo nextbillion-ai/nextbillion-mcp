@@ -239,7 +239,7 @@ describe('hosted HTTP mode', () => {
     const client = await connect(app);
     open.push(client);
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(28);
+    expect(tools.tools).toHaveLength(29);
     const result = await client.callTool({
       name: 'search_documentation',
       arguments: { query: 'truck_weight', api: 'Directions' },

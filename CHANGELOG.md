@@ -2,11 +2,14 @@
 
 ## 0.6.0 — unreleased
 
-- New tool `show_location_on_map` (28 tools): locates an address, place or coordinate and, in
-  hosts that render MCP Apps views (Claude web/desktop, ChatGPT, Codex desktop app), shows the
-  top match and up to four alternatives as markers on an interactive NextBillion.ai map
-  (Web SDK v2 from its CDN). Hosts without views get the same matches as text, so the tool is
-  useful everywhere. The map is given only to hosts that declare MCP Apps on the request
+- Two new tools (29 tools), sharing one interactive map view: `show_address` geocodes an
+  address and `show_location` reverse geocodes a coordinate. In hosts that render MCP Apps
+  views (Claude web/desktop, ChatGPT, Codex desktop app) the result appears as a marker on an
+  interactive NextBillion.ai map (Web SDK v2 from its CDN); `show_address` also shows up to
+  four alternative candidates. The user can drag the marker: the view looks up the new
+  address through `show_location` and tells the model the adjusted position
+  (`ui/update-model-context`). Hosts without views get the same results as text, so the tools
+  are useful everywhere. The map is given only to hosts that declare MCP Apps on the request
   itself (2026-07-28 revision); 2025-era requests carry no capabilities and are treated as
   hosts without views.
 - The server declares the MCP Apps extension (`io.modelcontextprotocol/ui`) and serves the view

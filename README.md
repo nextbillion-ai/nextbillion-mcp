@@ -45,7 +45,8 @@ Full snippets: [`distributions/manual/README.md`](distributions/manual/README.md
 | `place_search`              | Discover (POI search)                                        |
 | `postcode_lookup`           | Geocode Postcode                                             |
 | `search_along_route`        | Search Along Route                                           |
-| `show_location_on_map`      | Geocode + interactive map in hosts with MCP Apps (see below) |
+| `show_address`              | Geocode + interactive map in hosts with MCP Apps (see below) |
+| `show_location`             | Reverse geocode + interactive map (see below)                |
 | `static_map_image`          | Static Images                                                |
 | `static_route_map`          | Static Images (route/path overlay)                           |
 | `search_documentation`      | Documentation search (index of docs.nextbillion.ai)          |
@@ -62,10 +63,11 @@ Full snippets: [`distributions/manual/README.md`](distributions/manual/README.md
 
 ### Interactive map (MCP Apps)
 
-`show_location_on_map` locates an address, place or coordinate and, in hosts that render
+`show_address` (an address) and `show_location` (a coordinate) locate it and, in hosts that render
 [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) views (Claude web and
-desktop, ChatGPT, the Codex desktop app), shows the matches as markers on an interactive map
-drawn with the NextBillion.ai Web SDK. Hosts without views (Claude Code, Codex CLI) get the
+desktop, ChatGPT, the Codex desktop app), show it as a marker on an interactive map drawn with
+the NextBillion.ai Web SDK. The user can drag the marker: the view looks up the new spot's
+address by calling `show_location` and tells the model about the new position. Hosts without views (Claude Code, Codex CLI) get the
 same matches as text. The view never sees the caller's API key: the tool hands it a one-hour
 map session, and the map loads its style and tiles through the server's `/map-proxy/`, which
 swaps the session for the key.

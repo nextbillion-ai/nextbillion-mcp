@@ -37,6 +37,8 @@ interface NbMapInstance {
 }
 interface NbMarker {
   setLngLat(lngLat: { lat: number; lng: number }): NbMarker;
+  getLngLat(): { lat: number; lng: number };
+  on(event: string, cb: () => void): NbMarker;
   setPopup(popup: NbPopup): NbMarker;
   addTo(map: NbMapInstance): NbMarker;
   togglePopup(): NbMarker;
@@ -50,7 +52,12 @@ const mapEl = document.getElementById('map') as HTMLDivElement;
 const statusEl = document.getElementById('status') as HTMLDivElement;
 const listEl = document.getElementById('list') as HTMLOListElement;
 
-let current: { map: NbMapInstance; markers: NbMarker[] } | undefined;
+let current:
+  { map: NbMapInstance; markers: NbMarker[]; popups: NbPopup[]; session: MapSession } | undefined;
+/** The places on screen; the first one follows the draggable marker. */
+let shown: MappedPlace[] = [];
+/** Increases with every drag, so a slow lookup cannot overwrite a newer one. */
+let dragSeq = 0;
 
 function showStatus(text: string): void {
   statusEl.textContent = text;
@@ -61,7 +68,13 @@ function sdk(): NbSdk | undefined {
   return (window as unknown as { nextbillion?: NbSdk }).nextbillion;
 }
 
+function listLabel(place: MappedPlace): string {
+  return `${place.label} (${place.latitude.toFixed(6)}, ${place.longitude.toFixed(6)})`;
+}
+
 function render(places: MappedPlace[], session: MapSession | undefined): void {
+  shown = places.map((p) => ({ ...p }));
+  dragSeq++;
   listEl.replaceChildren();
   statusEl.classList.remove('visible');
   current?.map.remove();
@@ -91,14 +104,19 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
       zoom: 15,
     });
     const map = nbmap.map;
+    const popups: NbPopup[] = [];
     const markers = places.map((place, index) => {
       const popup = new nb.maps.Popup({ offset: 25, closeButton: false }).setText(place.label);
-      return new nb.maps.Marker(index === 0 ? {} : { color: '#8a94a6', scale: 0.8 })
+      popups.push(popup);
+      return new nb.maps.Marker(
+        index === 0 ? { draggable: true } : { color: '#8a94a6', scale: 0.8 },
+      )
         .setLngLat({ lat: place.latitude, lng: place.longitude })
         .setPopup(popup)
         .addTo(map);
     });
-    current = { map, markers };
+    markers[0]!.on('dragend', () => void onDragEnd(markers[0]!.getLngLat()));
+    current = { map, markers, popups, session };
     map.on('load', () => {
       if (places.length > 1) {
         const lats = places.map((p) => p.latitude);
@@ -114,7 +132,7 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
       markers[0]?.togglePopup();
     });
     map.on('error', () => {
-      if (Date.now() / 1000 >= session.expiresAt) {
+      if (current && Date.now() / 1000 >= current.session.expiresAt) {
         showStatus('This map has expired. Ask again to see it.');
       }
     });
@@ -122,15 +140,77 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
 
   places.forEach((place, index) => {
     const item = document.createElement('li');
-    item.textContent = `${place.label} (${place.latitude.toFixed(6)}, ${place.longitude.toFixed(6)})`;
+    item.textContent = listLabel(place);
     if (index === 0) item.className = 'nb-top';
     item.addEventListener('click', () => {
       if (!current) return;
-      current.map.flyTo({ center: { lat: place.latitude, lng: place.longitude }, zoom: 16 });
+      const target = shown[index] ?? place;
+      current.map.flyTo({ center: { lat: target.latitude, lng: target.longitude }, zoom: 16 });
       current.markers[index]?.togglePopup();
     });
     listEl.appendChild(item);
   });
+}
+
+/**
+ * The user dropped the top marker somewhere else: look up the address there (through the
+ * host, with show_location, which also renews the map session) and tell the model.
+ */
+async function onDragEnd(lngLat: { lat: number; lng: number }): Promise<void> {
+  const seq = ++dragSeq;
+  const latitude = Number(lngLat.lat.toFixed(6));
+  const longitude = Number(lngLat.lng.toFixed(6));
+  let place: MappedPlace = { label: `${latitude}, ${longitude}`, latitude, longitude };
+  updateTop(place, 'Looking up the address…');
+
+  const caps = app.getHostCapabilities();
+  if (caps?.serverTools) {
+    try {
+      const result = await app.callServerTool({
+        name: 'show_location',
+        arguments: { coordinate: { latitude, longitude } },
+      });
+      if (seq !== dragSeq) return;
+      const found = (result.structuredContent as { places?: unknown[] } | undefined)?.places?.[0];
+      if (!result.isError && isPlace(found)) place = { ...found, latitude, longitude };
+      const session = (result._meta as Record<string, unknown> | undefined)?.[MAP_SESSION_META_KEY];
+      if (isSession(session) && current) {
+        sdk()?.setApiKey(session.token);
+        current.session = session;
+      }
+    } catch (error) {
+      console.error(error);
+      if (seq !== dragSeq) return;
+    }
+  }
+  updateTop(place);
+
+  if (caps?.updateModelContext) {
+    const what = shown.length > 1 ? 'the top match' : 'the location';
+    await app
+      .updateModelContext({
+        content: [
+          {
+            type: 'text',
+            text:
+              `The user dragged the map marker for ${what} to ${place.label} ` +
+              `(latitude ${latitude}, longitude ${longitude}). Use this position when the ` +
+              'user refers to the location on the map.',
+          },
+        ],
+      })
+      .catch((error: unknown) => console.error(error));
+  }
+}
+
+function updateTop(place: MappedPlace, pending?: string): void {
+  shown[0] = place;
+  current?.popups[0]?.setText(pending ?? place.label);
+  const item = listEl.firstElementChild;
+  if (item)
+    item.textContent = pending
+      ? `${pending} (${place.latitude}, ${place.longitude})`
+      : listLabel(place);
 }
 
 function isPlace(value: unknown): value is MappedPlace {

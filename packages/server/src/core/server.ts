@@ -114,7 +114,8 @@ export function buildServer(
     LOCATION_MAP_URI,
     {
       title: 'Location map',
-      description: 'Interactive NextBillion.ai map showing the results of show_location_on_map',
+      description:
+        'Interactive NextBillion.ai map showing the results of show_address and show_location',
       mimeType: MCP_APP_MIME_TYPE,
       ...(viewMeta ? { _meta: { ui: viewMeta } } : {}),
     },
