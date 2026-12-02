@@ -69,7 +69,7 @@ interface NbSdk {
 }
 interface NbMapInstance {
   on(event: string, cb: (e?: unknown) => void): void;
-  setStyle(style: string): void;
+  setStyle(style: string, options?: { diff?: boolean }): void;
   fitBounds(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): void;
   flyTo(options: Record<string, unknown>): void;
   remove(): void;
@@ -245,7 +245,9 @@ function setTheme(next: Theme): void {
   const before = PIN_COLORS[current.theme];
   const after = PIN_COLORS[next];
   if (styleFor(current.session, current.theme) !== styleFor(current.session, next)) {
-    current.map.setStyle(styleFor(current.session, next));
+    // No style diff: a full style load cancels a still-pending one, so a quick switch back
+    // cannot be overtaken by the slower earlier response.
+    current.map.setStyle(styleFor(current.session, next), { diff: false });
   }
   // The SDK pin is an SVG whose body is filled with the marker colour.
   current.markers.forEach((marker, index) => {
