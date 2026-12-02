@@ -21,6 +21,11 @@ const views = [
     name: 'route-map-view',
     constant: 'ROUTE_MAP_VIEW_SCRIPT',
   },
+  {
+    entry: 'apps/isochrone-map/view.ts',
+    name: 'isochrone-map-view',
+    constant: 'ISOCHRONE_MAP_VIEW_SCRIPT',
+  },
 ];
 
 for (const view of views) {

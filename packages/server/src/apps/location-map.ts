@@ -71,6 +71,9 @@ export function mapPageHtml(title: string, viewScript: string): string {
   #list { margin: 0; padding: 6px 12px 10px 28px; }
   #list li { margin: 2px 0; cursor: pointer; }
   #list li:hover { text-decoration: underline; }
+  #list .nb-item { all: unset; cursor: pointer; }
+  #list .nb-item:hover { text-decoration: underline; }
+  #list .nb-item:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
   .nb-top { font-weight: 600; }
   #summary { padding: 8px 12px 0; font-weight: 600; }
   #summary:empty { display: none; }
@@ -91,11 +94,13 @@ export function mapPageHtml(title: string, viewScript: string): string {
   .nb-pop[hidden] { display: none; }
   .nb-pop label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
   .nb-pop input[type=checkbox] { accent-color: var(--nb-on); margin: 0; }
+  .nb-pop label:has(input:disabled) { opacity: .5; cursor: default; }
   .nb-pop hr { flex-basis: 100%; border: 0; border-top: 1px solid var(--nb-line); margin: 2px 0; }
   .nb-time input { font: inherit; color: inherit; background: none; border: 1px solid var(--nb-line); border-radius: 6px; padding: 3px 6px; color-scheme: light dark; }
   .nb-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 0; }
   .nb-chip { background: var(--nb-seg); color: var(--nb-muted); border-radius: 12px; padding: 1px 10px; font-size: 12px; }
   .nb-hint { color: var(--nb-muted); font-size: 12px; }
+  .nb-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; opacity: .8; }
   /* Enlarged by the host: the map takes all the height the text below does not need. */
   :root[data-display="fullscreen"] body { height: var(--nb-full-height, 100vh); display: flex; flex-direction: column; overflow-y: auto; }
   :root[data-display="fullscreen"] body > * { flex: 0 0 auto; }

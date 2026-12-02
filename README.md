@@ -47,6 +47,7 @@ Full snippets: [`distributions/manual/README.md`](distributions/manual/README.md
 | `search_along_route`        | Search Along Route                                           |
 | `show_address`              | Geocode + interactive map in hosts with MCP Apps (see below) |
 | `show_directions`           | Directions + interactive route map (see below)               |
+| `show_isochrone`            | Isochrone + interactive map of reachable areas (see below)   |
 | `show_location`             | Reverse geocode + interactive map (see below)                |
 | `static_map_image`          | Static Images                                                |
 | `static_route_map`          | Static Images (route/path overlay)                           |
@@ -71,8 +72,11 @@ the NextBillion.ai Web SDK. The user can drag the marker: the view looks up the 
 address by calling `show_location` and tells the model about the new position.
 `show_directions` draws a route with its start, stops and end on the same kind of map; the user
 can drag any of these points, and the view recalculates the route by calling `show_directions`
-again, redraws it and tells the model about the new route. The map follows the host's light or
-dark theme. Hosts without views (Claude Code, Codex CLI) get the same results as text. The view never sees the caller's API key: the tool hands it a one-hour
+again, redraws it and tells the model about the new route; an option row under the map changes
+the travel mode, route type, roads to avoid and departure time. `show_isochrone` shades the areas
+reachable within the given times or distances around a draggable centre, with an option row for
+mode, time or distance values and departure time. The maps follow the host's light or
+dark theme and fill the view when the host enlarges it. Hosts without views (Claude Code, Codex CLI) get the same results as text. The view never sees the caller's API key: the tool hands it a one-hour
 map session, and the map loads its style and tiles through the server's `/map-proxy/`, which
 swaps the session for the key.
 

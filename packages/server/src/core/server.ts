@@ -11,6 +11,7 @@ import {
   locationMapHtml,
   locationMapUiMeta,
 } from '../apps/location-map.js';
+import { ISOCHRONE_MAP_URI, isochroneMapHtml } from '../apps/isochrone-map.js';
 import { ROUTE_MAP_URI, routeMapHtml } from '../apps/route-map.js';
 import { logError } from '../log.js';
 import { SERVER_INSTRUCTIONS } from '../tools/docs/descriptions.js';
@@ -126,6 +127,14 @@ export function buildServer(
       description:
         'Interactive NextBillion.ai map showing the route of show_directions; its points can be dragged',
       html: routeMapHtml,
+    },
+    {
+      name: 'isochrone_map',
+      uri: ISOCHRONE_MAP_URI,
+      title: 'Isochrone map',
+      description:
+        'Interactive NextBillion.ai map showing the reachable areas of show_isochrone; its centre can be dragged',
+      html: isochroneMapHtml,
     },
   ];
   for (const view of views) {

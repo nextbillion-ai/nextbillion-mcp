@@ -57,7 +57,6 @@ export interface NbMarker {
   getPopup(): NbPopup | undefined;
   getElement(): HTMLElement;
   remove(): void;
-  resize(): void;
 }
 export interface NbPopup {
   setText(text: string): NbPopup;

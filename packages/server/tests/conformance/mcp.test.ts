@@ -38,11 +38,11 @@ describe('MCP conformance', () => {
     await client.connect(clientTransport);
   });
 
-  it('lists all 30 tools in deterministic sorted order with titles, schemas and annotations', async () => {
+  it('lists all 31 tools in deterministic sorted order with titles, schemas and annotations', async () => {
     const result = await client.listTools();
     const names = result.tools.map((t) => t.name);
     expect(names).toEqual(ALL_TOOLS.map((t) => t.name));
-    expect(result.tools).toHaveLength(30);
+    expect(result.tools).toHaveLength(31);
     for (const tool of result.tools) {
       expect(tool.title, tool.name).toBeTruthy();
       expect(tool.description, tool.name).toBeTruthy();
