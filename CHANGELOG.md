@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Route map option row: travel mode and fastest/shortest as buttons, roads to avoid as a
+  multiple choice (common ones first, turn rules below), and the departure time ("Now" or a
+  date and time). Changing one recalculates and redraws the route like a drag and tells the
+  model the new options. The controls are drawn from a descriptor `show_directions` derives
+  from its input schema (in `_meta`, to the view only). Shown only when the host lets the
+  view call tools.
+- `show_directions` accepts the truck options of `directions` (truck_type with prefer,
+  require, truck_size_cm, truck_weight_kg, truck_axle_load; mode truck only, same
+  definitions). The map shows them as read-only labels (set in the chat); switching the map
+  to another mode sets them aside and switching back to truck restores them.
 - Maps fill the host's container when the host shows the view enlarged (MCP Apps display
   mode `fullscreen`, e.g. Codex's enlarge button): the map takes all the height the text
   below does not need, and the list scrolls if it is long. The map had a fixed 420 px height,

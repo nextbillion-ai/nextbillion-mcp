@@ -197,9 +197,15 @@ export function followDisplay(
     hooks.resize();
     if (Date.now() < reframeUntil) hooks.refit();
   }).observe(mapEl);
-  // Once the user acts (selects a stop, drags, pans), their camera wins over a pending fit.
-  document.addEventListener('pointerdown', () => (reframeUntil = 0), { capture: true });
-  document.addEventListener('keydown', () => (reframeUntil = 0), { capture: true });
+  // Once the user moves the camera (pans or drags the map, selects a list item, uses a
+  // control), their camera wins over a pending fit; a click on blank space does not.
+  const cancel = (event: Event): void => {
+    const target = event.target as Element | null;
+    if (target?.closest?.('#map, li, button, input, select')) reframeUntil = 0;
+  };
+  document.addEventListener('pointerdown', cancel, { capture: true });
+  document.addEventListener('keydown', cancel, { capture: true });
+  mapEl.addEventListener('wheel', () => (reframeUntil = 0), { capture: true, passive: true });
   const apply = (context: McpUiHostContext | undefined): void => {
     const root = document.documentElement;
     const full = context?.displayMode === 'fullscreen';

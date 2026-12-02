@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { uiSupport } from '../../src/core/server.js';
 import { showAddress } from '../../src/tools/maps/show-address.js';
-import { showDirections } from '../../src/tools/maps/show-directions.js';
+import { ROUTE_OPTIONS, showDirections } from '../../src/tools/maps/show-directions.js';
 import { showLocation } from '../../src/tools/maps/show-location.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 
@@ -226,7 +226,10 @@ describe('show_directions', () => {
     expect(text).toContain('Legs: 1) 5.0 km, ~10 min; 2) 7.3 km, ~11 min');
     expect(text).toContain('The user sees this route on an interactive map.');
     expect(text).not.toContain('drag');
-    expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
+    expect(result._meta).toEqual({
+      'ai.nextbillion/mapSession': SESSION,
+      'ai.nextbillion/routeOptions': ROUTE_OPTIONS,
+    });
   });
 
   it('reports no route but still shows the points', async () => {
@@ -239,7 +242,7 @@ describe('show_directions', () => {
     expect(text).toContain('No route found');
     expect(text).not.toContain('map');
     expect(result.structuredContent).toEqual({ request: ARGS, legs: [] });
-    expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
+    expect(result._meta).toMatchObject({ 'ai.nextbillion/mapSession': SESSION });
   });
 
   it('withholds the map session from hosts that declared no MCP Apps', async () => {
@@ -290,6 +293,62 @@ describe('show_directions', () => {
       ],
       restricted_segments: [{ offset: 1, length: 1 }],
     });
+  });
+
+  it('describes the option controls from the input schema', () => {
+    expect(ROUTE_OPTIONS).toEqual({
+      choices: {
+        mode: ['car', 'truck', 'motorcycle', 'bike', 'walk'],
+        route_type: ['fastest', 'shortest'],
+      },
+      multi: { avoid: expect.not.arrayContaining(['none']) },
+      time: ['departure_time'],
+      readOnly: [
+        'truck_type',
+        'prefer',
+        'require',
+        'truck_size_cm',
+        'truck_weight_kg',
+        'truck_axle_load',
+      ],
+    });
+    expect(ROUTE_OPTIONS.multi.avoid).toContain('toll');
+  });
+
+  it('passes truck options to Directions in its format', async () => {
+    const { nb, requests } = fakeNbClient({ responses: [{ body: ROUTE }] });
+    await showDirections.run(
+      {
+        ...ARGS,
+        mode: 'truck',
+        prefer: 'truck_route',
+        truck_type: ['b_double', 'semi_trailer'],
+        truck_size_cm: { height: 400, width: 250, length: 2500 },
+        truck_weight_kg: 26000,
+        truck_axle_load: 9,
+      },
+      nb,
+      { ui: 'yes' },
+    );
+    expect(requests[0]!.body).toMatchObject({
+      mode: 'truck',
+      prefer: 'truck_route',
+      truck_type: 'b_double|semi_trailer',
+      truck_size: '400,250,2500',
+      truck_weight: 26000,
+      truck_axle_load: 9,
+    });
+  });
+
+  it('rejects truck options for other modes and truck_type without prefer', async () => {
+    const { nb, requests } = fakeNbClient({ responses: [] });
+    await expect(
+      showDirections.run({ ...ARGS, truck_weight_kg: 26000 }, nb, { ui: 'yes' }),
+    ).rejects.toThrow('truck_weight_kg apply to mode: "truck" only');
+    await expect(
+      showDirections.run({ ...ARGS, mode: 'truck', truck_type: ['b_double'] }, nb, { ui: 'yes' }),
+    ).rejects.toThrow('prefer');
+    expect(requests).toHaveLength(0);
   });
 
   it('caps the waypoints the map can show', () => {
