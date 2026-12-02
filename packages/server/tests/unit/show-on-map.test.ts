@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { uiSupport } from '../../src/core/server.js';
 import { showAddress } from '../../src/tools/maps/show-address.js';
 import { ROUTE_OPTIONS, showDirections } from '../../src/tools/maps/show-directions.js';
-import { formatArea, ISOCHRONE_OPTIONS, showIsochrone } from '../../src/tools/maps/show-isochrone.js';
+import {
+  formatArea,
+  ISOCHRONE_OPTIONS,
+  showIsochrone,
+} from '../../src/tools/maps/show-isochrone.js';
 import { showLocation } from '../../src/tools/maps/show-location.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 
