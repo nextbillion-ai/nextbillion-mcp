@@ -51,11 +51,24 @@ export interface NbMarker {
   setPopup(popup: NbPopup): NbMarker;
   addTo(map: NbMapInstance): NbMarker;
   togglePopup(): NbMarker;
+  getPopup(): NbPopup | undefined;
   getElement(): HTMLElement;
   remove(): void;
 }
 export interface NbPopup {
   setText(text: string): NbPopup;
+  isOpen(): boolean;
+}
+
+/**
+ * Shows the popup of `markers[index]` and closes the others. togglePopup alone would close
+ * a popup that is already open (the top match's popup opens with the map).
+ */
+export function showOnlyPopup(markers: NbMarker[], index: number): void {
+  markers.forEach((marker, i) => {
+    const open = marker.getPopup()?.isOpen() ?? false;
+    if (open !== (i === index)) marker.togglePopup();
+  });
 }
 
 export function sdk(): NbSdk | undefined {
