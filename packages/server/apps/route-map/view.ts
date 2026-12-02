@@ -196,7 +196,8 @@ function summaryText(result: RouteResult): string {
   const avoid = avoidPhrase(result.request.avoid);
   return (
     `${(result.distance_m / 1000).toFixed(1)} km · ~${Math.round(result.duration_s / 60)} min` +
-    `${mode}${avoid ? ` · avoiding ${avoid.toLowerCase()}` : ''}`
+    // A preference: Directions may still use e.g. a toll road when there is no alternative.
+    `${mode}${avoid ? ` · avoid ${avoid.toLowerCase()} where possible` : ''}`
   );
 }
 

@@ -61,8 +61,10 @@ export function label(value: string): string {
 
 /** "Tolls, highways" for the summary line. */
 export function avoidPhrase(values: unknown): string | undefined {
-  if (!Array.isArray(values) || values.length === 0) return undefined;
-  return values
+  // "none" is the API's explicit empty selection.
+  const real = Array.isArray(values) ? values.filter((v) => v !== 'none') : [];
+  if (real.length === 0) return undefined;
+  return real
     .map((v, i) => (i === 0 ? label(String(v)) : label(String(v)).toLowerCase()))
     .join(', ');
 }
@@ -95,6 +97,11 @@ function localInputValue(seconds: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** A unit conversion without rounding away the input (only float noise: 3.16, not 3.2). */
+function exact(n: number): string {
+  return String(Number(n.toFixed(6)));
+}
+
 /** Read-only label texts for options set in the conversation. */
 export function readOnlyLabels(values: OptionValues, keys: string[]): string[] {
   const out: string[] = [];
@@ -107,11 +114,10 @@ export function readOnlyLabels(values: OptionValues, keys: string[]): string[] {
     else if (key === 'require') out.push('Truck routes only');
     else if (key === 'truck_size_cm' && typeof v === 'object' && v) {
       const s = v as { height?: number; width?: number; length?: number };
-      const m = (cm?: number): string =>
-        typeof cm === 'number' ? `${(cm / 100).toFixed(1)} m` : '?';
+      // Exact (no rounding): the route was checked against these very values.
+      const m = (cm?: number): string => (typeof cm === 'number' ? `${exact(cm / 100)} m` : '?');
       out.push(`${m(s.height)} high · ${m(s.width)} wide · ${m(s.length)} long`);
-    } else if (key === 'truck_weight_kg' && typeof v === 'number')
-      out.push(`${(v / 1000).toFixed(1)} t`);
+    } else if (key === 'truck_weight_kg' && typeof v === 'number') out.push(`${exact(v / 1000)} t`);
     else if (key === 'truck_axle_load' && typeof v === 'number') out.push(`${v} t per axle`);
     else out.push(`${label(key)}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`);
   }
@@ -134,6 +140,8 @@ export function renderControls(
   onChange: (patch: OptionValues) => void,
 ): void {
   const reopen = openKey;
+  // Redrawing replaces the controls: move keyboard focus to the same control afterwards.
+  const focused = (document.activeElement as HTMLElement | null)?.dataset?.focusKey;
   closeOpenPopover = undefined;
   container.replaceChildren();
   const bar = el('div', 'nb-bar');
@@ -151,6 +159,7 @@ export function renderControls(
       button.type = 'button';
       button.setAttribute('role', 'radio');
       button.setAttribute('aria-checked', String(choice === selected));
+      button.dataset.focusKey = `${key}:${choice}`;
       button.addEventListener('click', () => {
         if (choice !== selected) onChange({ [key]: choice === DEFAULTS[key] ? undefined : choice });
       });
@@ -160,11 +169,17 @@ export function renderControls(
   }
 
   for (const [key, choices] of Object.entries(options.multi)) {
-    const chosen = new Set(Array.isArray(values[key]) ? (values[key] as string[]) : []);
+    // Only real choices count ("none" is the API's explicit empty selection).
+    const chosen = new Set(
+      (Array.isArray(values[key]) ? (values[key] as string[]) : []).filter((v) =>
+        choices.includes(v),
+      ),
+    );
     const wrap = el('div', 'nb-drop');
     const button = el('button', 'nb-btn');
     button.type = 'button';
     button.setAttribute('aria-haspopup', 'true');
+    button.dataset.focusKey = key;
     button.append(label(key));
     if (chosen.size > 0) button.appendChild(el('b', undefined, String(chosen.size)));
     button.append(' ▾');
@@ -180,6 +195,7 @@ export function renderControls(
       const box = el('input');
       box.type = 'checkbox';
       box.checked = chosen.has(choice);
+      box.dataset.focusKey = `${key}:${choice}`;
       box.addEventListener('change', () => {
         if (box.checked) chosen.add(choice);
         else chosen.delete(choice);
@@ -212,18 +228,31 @@ export function renderControls(
       openKey = undefined;
       if (seconds !== undefined) onChange({ [key]: undefined });
     });
+    // A draft until the user applies it: editing the month, then the day, then the hour must
+    // not recalculate the route (and redraw the input) after every field.
     const input = el('input');
     input.type = 'datetime-local';
     input.value = localInputValue(seconds ?? Math.floor(Date.now() / 1000));
-    input.addEventListener('change', () => {
+    const apply = el('button', 'nb-btn nb-apply', 'Apply');
+    apply.type = 'button';
+    const commit = (): void => {
       const ms = new Date(input.value).getTime();
-      if (Number.isFinite(ms)) onChange({ [key]: Math.floor(ms / 1000) });
+      if (!Number.isFinite(ms)) return;
+      closeOpenPopover?.();
+      openKey = undefined;
+      onChange({ [key]: Math.floor(ms / 1000) });
+    };
+    apply.addEventListener('click', commit);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') commit();
     });
-    pop.append(now, input);
+    pop.append(now, input, apply);
     wireDropdown(wrap, button, pop, panels, key, reopen);
     bar.appendChild(wrap);
   }
   container.append(bar, panels);
+  if (focused)
+    container.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus();
 
   const fixed = readOnlyLabels(values, options.readOnly);
   if (fixed.length > 0) {

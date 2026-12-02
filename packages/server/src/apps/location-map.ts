@@ -85,6 +85,7 @@ export function mapPageHtml(title: string, viewScript: string): string {
   .nb-seg button.on { background: var(--nb-on); color: #fff; }
   .nb-btn { border: 1px solid var(--nb-line); background: none; border-radius: 8px; padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; }
   .nb-btn.open { border-color: var(--nb-on); }
+  .nb-apply { background: var(--nb-on); border-color: var(--nb-on); color: #fff !important; }
   .nb-btn b { background: var(--nb-on); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 12px; }
   .nb-pop { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 8px 12px 0; padding: 8px 12px; background: var(--nb-pop); border: 1px solid var(--nb-line); border-radius: 8px; }
   .nb-pop[hidden] { display: none; }
