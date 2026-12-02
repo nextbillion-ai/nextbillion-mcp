@@ -7,6 +7,7 @@ import {
   MCP_APP_MIME_TYPE,
   UI_EXTENSION_ID,
 } from '../../src/apps/location-map.js';
+import { ROUTE_MAP_URI } from '../../src/apps/route-map.js';
 import { createHttpApp } from '../../src/http/app.js';
 import type { MapSession } from '../../src/http/map-proxy.js';
 import type { FetchApp } from '../../src/http/node-server.js';
@@ -143,8 +144,14 @@ describe('location map (MCP Apps)', () => {
       expect(tool?._meta).toMatchObject({ ui: { resourceUri: LOCATION_MAP_URI } });
     }
 
+    expect(tools.find((t) => t.name === 'show_directions')?._meta).toMatchObject({
+      ui: { resourceUri: ROUTE_MAP_URI },
+    });
+
     const listed = (await client.listResources()).resources;
-    expect(listed.map((r) => r.uri)).toEqual([LOCATION_MAP_URI]);
+    expect(listed.map((r) => r.uri).sort()).toEqual([LOCATION_MAP_URI, ROUTE_MAP_URI].sort());
+    const route = await client.readResource({ uri: ROUTE_MAP_URI });
+    expect((route.contents[0] as { text: string }).text).toContain('NextBillion.ai route map');
     const read = await client.readResource({ uri: LOCATION_MAP_URI });
     const content = read.contents[0] as { mimeType: string; text: string; _meta?: unknown };
     expect(content.mimeType).toBe(MCP_APP_MIME_TYPE);

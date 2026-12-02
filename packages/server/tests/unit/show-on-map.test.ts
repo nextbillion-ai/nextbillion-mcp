@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { uiSupport } from '../../src/core/server.js';
 import { showAddress } from '../../src/tools/maps/show-address.js';
+import { showDirections } from '../../src/tools/maps/show-directions.js';
 import { showLocation } from '../../src/tools/maps/show-location.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 
@@ -169,5 +170,86 @@ describe('describeHandshake', () => {
     ).toBe('client handshake: server/discover client=evil?name/x protocol=2026-07-28 mcp_apps=no');
     expect(describeHandshake({ method: 'tools/call', params: {} })).toBeUndefined();
     expect(describeHandshake(undefined)).toBeUndefined();
+  });
+});
+
+describe('show_directions', () => {
+  const ROUTE = {
+    routes: [
+      {
+        distance: 12345,
+        duration: 1260,
+        geometry: '_p~iF~ps|U_ulLnnqC_mqNvxq`@',
+        legs: [
+          { distance: { value: 5000 }, duration: { value: 600 } },
+          { distance: { value: 7345 }, duration: { value: 660 } },
+        ],
+      },
+    ],
+  };
+  const ARGS = {
+    origin: { latitude: 1.28, longitude: 103.85 },
+    destination: { latitude: 1.36, longitude: 103.99 },
+    waypoints: [{ latitude: 1.3, longitude: 103.86 }],
+    mode: 'car' as const,
+  };
+
+  it('routes through the stops and returns the route for the view', async () => {
+    const { nb, requests } = fakeNbClient({ responses: [{ body: ROUTE }] });
+    const result = await showDirections.run(ARGS, nb, {
+      ui: 'yes',
+      issueMapSession: () => SESSION,
+    });
+    expect(requests[0]!.url.pathname).toBe('/directions/json');
+    expect(requests[0]!.url.searchParams.get('option')).toBe('flexible');
+    expect(requests[0]!.body).toMatchObject({
+      origin: '1.28,103.85',
+      destination: '1.36,103.99',
+      waypoints: '1.3,103.86',
+      mode: 'car',
+      geometry: 'polyline',
+    });
+    expect(result.structuredContent).toEqual({
+      request: ARGS,
+      distance_m: 12345,
+      duration_s: 1260,
+      legs: [
+        { distance_m: 5000, duration_s: 600 },
+        { distance_m: 7345, duration_s: 660 },
+      ],
+      geometry: '_p~iF~ps|U_ulLnnqC_mqNvxq`@',
+      geometry_format: 'polyline',
+    });
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('Route (car): 12.3 km, ~21 min');
+    expect(text).toContain('Stop 1: (1.3, 103.86)');
+    expect(text).toContain('Legs: 1) 5.0 km, ~10 min; 2) 7.3 km, ~11 min');
+    expect(text).toContain('can drag the start, end and stops');
+    expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
+  });
+
+  it('reports no route but still shows the points', async () => {
+    const { nb } = fakeNbClient({ responses: [{ body: { routes: [] } }] });
+    const result = await showDirections.run(ARGS, nb, {
+      ui: 'unknown',
+      issueMapSession: () => SESSION,
+    });
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('No route found');
+    expect(text).not.toContain('map');
+    expect(result.structuredContent).toEqual({ request: ARGS, legs: [] });
+    expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
+  });
+
+  it('withholds the map session from hosts that declared no MCP Apps', async () => {
+    const { nb } = fakeNbClient({ responses: [{ body: ROUTE }] });
+    const result = await showDirections.run(ARGS, nb, { ui: 'no', issueMapSession: () => SESSION });
+    expect(result._meta).toBeUndefined();
+    expect((result.content[0] as { text: string }).text).not.toContain('map');
+  });
+
+  it('caps the waypoints the map can show', () => {
+    const many = Array.from({ length: 26 }, () => ({ latitude: 1, longitude: 2 }));
+    expect(showDirections.inputSchema.safeParse({ ...ARGS, waypoints: many }).success).toBe(false);
   });
 });

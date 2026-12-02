@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 — 2026-12-03
+
+- New tool `show_directions`: calculates a route (start, end, up to 25 stops; mode,
+  route_type, avoid, departure_time) and shows it on an interactive NextBillion.ai map in
+  hosts that render MCP Apps views. The route line is drawn in the NextBillion.ai blue with
+  the start, stops and end as pins; the user can drag any of them, and the view recalculates
+  the route through the host (calling `show_directions` again), redraws it and tells the
+  model about the new route. In every host the result also carries the total and per-leg
+  distance and duration as text. New view resource `ui://nextbillion/route-map-v1.html`
+  (light and dark theme like the location map). 30 tools.
+
 ## 0.6.2 — 2026-12-03
 
 - The map view follows the host's light or dark theme (or the system setting when the host

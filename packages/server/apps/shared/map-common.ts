@@ -1,0 +1,157 @@
+/**
+ * Browser code shared by the map views (apps/location-map, apps/route-map): the parts of
+ * the NextBillion.ai Web SDK they use, map sessions, pins and popups, and the light/dark
+ * theme.
+ */
+
+export const MAP_SESSION_META_KEY = 'ai.nextbillion/mapSession';
+
+export type Theme = 'light' | 'dark';
+
+/** NextBillion.ai logo colours, a little lighter on the dark map so they stand out. */
+export const NB_COLORS: Record<Theme, { blue: string; purple: string }> = {
+  light: { blue: '#0063B3', purple: '#8E5CAC' },
+  dark: { blue: '#2F8FE0', purple: '#A57CC4' },
+};
+
+export interface MapSession {
+  token: string;
+  styleUrl: string;
+  /** NextBillion.ai's dark map style (absent from sessions of servers before 0.6.2). */
+  darkStyleUrl?: string;
+  expiresAt: number;
+}
+
+/** The parts of the Web SDK (a MapLibre wrapper) the views use. */
+export interface NbSdk {
+  setApiKey(key: string): void;
+  maps: {
+    Map: new (options: Record<string, unknown>) => { map: NbMapInstance };
+    Marker: new (options?: Record<string, unknown>) => NbMarker;
+    Popup: new (options?: Record<string, unknown>) => NbPopup;
+  };
+}
+export interface NbMapInstance {
+  on(event: string, cb: (e?: unknown) => void): void;
+  setStyle(style: string, options?: { diff?: boolean }): void;
+  fitBounds(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): void;
+  flyTo(options: Record<string, unknown>): void;
+  remove(): void;
+  getStyle(): { layers?: Array<{ id: string; type: string }> } | undefined;
+  getSource(id: string): { setData(data: unknown): void } | undefined;
+  addSource(id: string, source: Record<string, unknown>): void;
+  addLayer(layer: Record<string, unknown>, beforeId?: string): void;
+  getLayer(id: string): unknown;
+  setPaintProperty(layer: string, name: string, value: unknown): void;
+}
+export interface NbMarker {
+  setLngLat(lngLat: { lat: number; lng: number }): NbMarker;
+  getLngLat(): { lat: number; lng: number };
+  on(event: string, cb: () => void): NbMarker;
+  setPopup(popup: NbPopup): NbMarker;
+  addTo(map: NbMapInstance): NbMarker;
+  togglePopup(): NbMarker;
+  getElement(): HTMLElement;
+  remove(): void;
+}
+export interface NbPopup {
+  setText(text: string): NbPopup;
+}
+
+export function sdk(): NbSdk | undefined {
+  return (window as unknown as { nextbillion?: NbSdk }).nextbillion;
+}
+
+export function isSession(value: unknown): value is MapSession {
+  const s = value as MapSession;
+  return (
+    typeof s?.token === 'string' &&
+    typeof s.styleUrl === 'string' &&
+    typeof s.expiresAt === 'number'
+  );
+}
+
+/** The map session a tool result carries in `_meta`, if any. */
+export function sessionOf(meta: unknown): MapSession | undefined {
+  const session = (meta as Record<string, unknown> | undefined)?.[MAP_SESSION_META_KEY];
+  return isSession(session) ? session : undefined;
+}
+
+export function styleFor(session: MapSession, theme: Theme): string {
+  return theme === 'dark' && session.darkStyleUrl ? session.darkStyleUrl : session.styleUrl;
+}
+
+/** Size of the SDK's default pin at scale 1 (anchored at its tip), and the pin-popup gap. */
+const PIN_HEIGHT = 41;
+const PIN_HALF_WIDTH = 13.5;
+const POPUP_GAP = 6;
+
+/**
+ * Popup offset per anchor (the side of the popup that points at the pin): above the pin it
+ * clears the whole pin plus a gap; beside or below it only needs to clear the pin's width,
+ * so a popup placed beside the pin in a narrow map keeps its room.
+ */
+export function popupOffsets(scale: number): Record<string, [number, number]> {
+  const above = -(PIN_HEIGHT * scale + POPUP_GAP);
+  const side = PIN_HALF_WIDTH * scale + POPUP_GAP;
+  const middle = -(PIN_HEIGHT * scale) / 2;
+  return {
+    top: [0, POPUP_GAP],
+    'top-left': [0, POPUP_GAP],
+    'top-right': [0, POPUP_GAP],
+    bottom: [0, above],
+    'bottom-left': [side, above],
+    'bottom-right': [-side, above],
+    left: [side, middle],
+    right: [-side, middle],
+  };
+}
+
+/** The SDK pin is an SVG whose body is filled with the marker colour. */
+export function recolorPin(marker: NbMarker, from: string, to: string): void {
+  if (from === to) return;
+  for (const el of marker.getElement().querySelectorAll(`[fill="${from}"]`)) {
+    el.setAttribute('fill', to);
+  }
+}
+
+/** A dragged marker's position as tool input: 6 decimals, longitude wrapped into ±180. */
+export function toCoordinate(lngLat: { lat: number; lng: number }): {
+  latitude: number;
+  longitude: number;
+} {
+  // A drag across the antimeridian yields longitudes beyond ±180; tools accept [-180, 180].
+  return {
+    latitude: Number(lngLat.lat.toFixed(6)),
+    longitude: Number((((((lngLat.lng + 180) % 360) + 360) % 360) - 180).toFixed(6)),
+  };
+}
+
+const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)');
+
+/**
+ * Calls `apply` with the host's theme, or the system setting while the host has not said,
+ * now and on every change.
+ */
+export function followTheme(
+  app: {
+    getHostContext(): { theme?: Theme } | undefined;
+    onhostcontextchanged?: ((context: { theme?: Theme }) => void) | undefined;
+  },
+  apply: (theme: Theme) => void,
+): { connected(): void } {
+  const system = (): Theme => (systemDark?.matches ? 'dark' : 'light');
+  apply(system());
+  systemDark?.addEventListener('change', () => {
+    if (!app.getHostContext()?.theme) apply(system());
+  });
+  app.onhostcontextchanged = (context) => {
+    if (context.theme) apply(context.theme);
+  };
+  return {
+    connected() {
+      const hostTheme = app.getHostContext()?.theme;
+      if (hostTheme) apply(hostTheme);
+    },
+  };
+}

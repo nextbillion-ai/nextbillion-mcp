@@ -12,7 +12,7 @@ import {
 } from '../shared/geo.js';
 import { READ_ONLY, textResult, ToolInputError, type NbTool } from '../types.js';
 
-const AVOID_VALUES = [
+export const AVOID_VALUES = [
   'toll',
   'highway',
   'ferry',

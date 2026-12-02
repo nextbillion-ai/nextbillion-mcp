@@ -16,6 +16,11 @@ const views = [
     name: 'location-map-view',
     constant: 'LOCATION_MAP_VIEW_SCRIPT',
   },
+  {
+    entry: 'apps/route-map/view.ts',
+    name: 'route-map-view',
+    constant: 'ROUTE_MAP_VIEW_SCRIPT',
+  },
 ];
 
 for (const view of views) {

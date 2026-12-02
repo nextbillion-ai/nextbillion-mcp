@@ -45,13 +45,21 @@ export function locationMapUiMeta(origin: string): Record<string, unknown> {
 }
 
 export function locationMapHtml(): string {
-  const script = LOCATION_MAP_VIEW_SCRIPT.replace(/<\/script/gi, '<\\/script');
+  return mapPageHtml('NextBillion.ai location map', LOCATION_MAP_VIEW_SCRIPT);
+}
+
+/**
+ * The HTML page of a map view: the Web SDK, the shared styles (light and dark theme) and
+ * the view's bundled script. Elements: #map, #status, #summary (hidden while empty), #list.
+ */
+export function mapPageHtml(title: string, viewScript: string): string {
+  const script = viewScript.replace(/<\/script/gi, '<\\/script');
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NextBillion.ai location map</title>
+<title>${title}</title>
 <link rel="stylesheet" href="${WEB_SDK_CSS}">
 <style>
   :root { --nb-text: #1B1C29; --nb-muted: #5C6470; --nb-popup-bg: #FFFFFF; --nb-popup-text: #1B1C29; }
@@ -64,6 +72,8 @@ export function locationMapHtml(): string {
   #list li { margin: 2px 0; cursor: pointer; }
   #list li:hover { text-decoration: underline; }
   .nb-top { font-weight: 600; }
+  #summary { padding: 8px 12px 0; font-weight: 600; }
+  #summary:empty { display: none; }
   /* Popup colours follow the theme (the SDK stylesheet fixes a white background). */
   .maplibregl-popup-content { background: var(--nb-popup-bg); color: var(--nb-popup-text); padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
   .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--nb-popup-bg); }
@@ -78,6 +88,7 @@ export function locationMapHtml(): string {
 <body>
 <div id="map"></div>
 <div id="status"></div>
+<div id="summary"></div>
 <ol id="list"></ol>
 <script src="${WEB_SDK_JS}"></script>
 <script>${script}</script>

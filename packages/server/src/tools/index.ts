@@ -14,6 +14,7 @@ import { staticMapImage } from './maps/static-map-image.js';
 import { staticRouteMap } from './maps/static-route-map.js';
 import { showAddress } from './maps/show-address.js';
 import { showLocation } from './maps/show-location.js';
+import { showDirections } from './maps/show-directions.js';
 import { getApiParameters } from './docs/get-api-parameters.js';
 import { getDocumentation } from './docs/get-documentation.js';
 import { listDocumentationTopics } from './docs/list-documentation-topics.js';
@@ -52,6 +53,7 @@ export const ALL_TOOLS: ReadonlyArray<NbTool> = [
   searchAlongRoute,
   showAddress,
   showLocation,
+  showDirections,
   staticMapImage,
   staticRouteMap,
   bbox,
