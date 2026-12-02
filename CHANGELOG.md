@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.3 — 2026-12-03
 
 - New tool `show_isochrone`: calculates the areas reachable from a point within up to four
   travel times (default 10/20/30 min) or distances and shows them on an interactive
@@ -14,6 +14,8 @@
   before its coordinates. `show_directions` reverse-geocodes every point (in parallel with
   the route; a failed lookup only leaves that name out) and returns `names` in its result;
   the text result names the points too.
+- Route map framing keeps pins and line on the same copy of the world for routes crossing
+  the 180th meridian.
 - The option row code is shared by the map views (apps/shared/controls.ts); multiple
   choices can now hold numbers and have a minimum and maximum number of values.
 
