@@ -335,7 +335,13 @@ function drawMap(
     // The pins too: Directions may snap a point to a road, leaving its pin (and label)
     // outside the line's bounds.
     const drawn = current?.line ?? line;
-    const pins = (current?.markers ?? []).map((m) => [m.getLngLat().lng, m.getLngLat().lat]);
+    // Each pin moved to the route's copy of the world (the SDK may wrap a pin to the other
+    // side of the 180° meridian while the line stays unwrapped).
+    const ref = drawn.length > 1 ? drawn[0]![0]! : undefined;
+    const pins = (current?.markers ?? []).map((m) => {
+      const { lng, lat } = m.getLngLat();
+      return [ref === undefined ? lng : lng + 360 * Math.round((ref - lng) / 360), lat];
+    });
     const fit: number[][] = [...(drawn.length > 1 ? drawn : []), ...pins];
     if (fit.length === 0) return;
     const lngs = fit.map((c) => c[0]!);
