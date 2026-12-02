@@ -31,6 +31,8 @@ export interface MapSession {
   token: string;
   /** Style document to load, already pointing at the proxy. */
   styleUrl: string;
+  /** NextBillion.ai's dark style, for hosts in a dark theme. */
+  darkStyleUrl: string;
   /** Unix seconds after which the proxy refuses the token. */
   expiresAt: number;
 }
@@ -46,6 +48,7 @@ export function mapSessionIssuer(keyRing: KeyRing, origin: string): MapSessionIs
       return {
         token: keyRing.seal('map', { k: apiKey }, MAP_SESSION_TTL_SECONDS, now),
         styleUrl: `${origin}${MAP_PROXY_PREFIX}/maps/streets/style.json`,
+        darkStyleUrl: `${origin}${MAP_PROXY_PREFIX}/maps/dark/style.json`,
         expiresAt: now + MAP_SESSION_TTL_SECONDS,
       };
     },

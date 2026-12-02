@@ -2,9 +2,14 @@
 
 ## 0.6.2 — 2026-12-03
 
-- Map view styling: the popup text is always dark on its white background (in a dark host
-  theme it was white on white), the popup sits a few pixels above the pin instead of on its
-  tip, and the pins use the NextBillion.ai brand colours (blue for the top match, purple for
+- The map view follows the host's light or dark theme (or the system setting when the host
+  does not say), also when it changes while the map is open: NextBillion.ai's dark map style,
+  dark popups and attribution, light text, and slightly lighter pins in the dark theme.
+  Map sessions now carry `darkStyleUrl` next to `styleUrl`.
+- Popup text is always readable on its background (in a dark host theme it was white on
+  white), and the popup sits a few pixels above the pin instead of on its tip, with offsets
+  per side so a popup placed beside the pin in a narrow map keeps its room.
+- The pins use the NextBillion.ai brand colours (logo blue for the top match, logo purple for
   the other matches) in place of the Web SDK's default teal.
 
 ## 0.6.1 — 2026-12-02

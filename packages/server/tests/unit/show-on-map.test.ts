@@ -7,6 +7,7 @@ import { fakeNbClient } from '../helpers/fake-fetch.js';
 const SESSION = {
   token: 't',
   styleUrl: 'https://mcp.test/map-proxy/maps/streets/style.json',
+  darkStyleUrl: 'https://mcp.test/map-proxy/maps/dark/style.json',
   expiresAt: 1,
 };
 

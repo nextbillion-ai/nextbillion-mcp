@@ -54,16 +54,25 @@ export function locationMapHtml(): string {
 <title>NextBillion.ai location map</title>
 <link rel="stylesheet" href="${WEB_SDK_CSS}">
 <style>
-  html, body { margin: 0; padding: 0; background: transparent; font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  :root { --nb-text: #1B1C29; --nb-muted: #5C6470; --nb-popup-bg: #FFFFFF; --nb-popup-text: #1B1C29; }
+  :root[data-theme="dark"] { --nb-text: #E8E9ED; --nb-muted: #A3A9B5; --nb-popup-bg: #2A2D3A; --nb-popup-text: #F1F2F5; }
+  html, body { margin: 0; padding: 0; background: transparent; color: var(--nb-text); font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
   #map { width: 100%; height: 420px; border-radius: 8px; overflow: hidden; }
-  #status { display: none; padding: 12px; color: #5c6470; }
+  #status { display: none; padding: 12px; color: var(--nb-muted); }
   #status.visible { display: block; }
-  #list { margin: 0; padding: 6px 12px 10px 28px; color: inherit; }
+  #list { margin: 0; padding: 6px 12px 10px 28px; }
   #list li { margin: 2px 0; cursor: pointer; }
   #list li:hover { text-decoration: underline; }
   .nb-top { font-weight: 600; }
-  /* The popup has a white background whatever the host theme, so its text is always dark. */
-  .maplibregl-popup-content { color: #1B1C29; padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  /* Popup colours follow the theme (the SDK stylesheet fixes a white background). */
+  .maplibregl-popup-content { background: var(--nb-popup-bg); color: var(--nb-popup-text); padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--nb-popup-bg); }
+  .maplibregl-popup-anchor-top .maplibregl-popup-tip, .maplibregl-popup-anchor-top-left .maplibregl-popup-tip, .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--nb-popup-bg); }
+  .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--nb-popup-bg); }
+  .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--nb-popup-bg); }
+  :root[data-theme="dark"] .maplibregl-ctrl-attrib { background-color: rgba(42,45,58,.85); color: #C9CDD6; }
+  :root[data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
+  :root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: #C9CDD6; }
 </style>
 </head>
 <body>
