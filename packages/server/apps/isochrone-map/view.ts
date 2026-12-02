@@ -92,6 +92,10 @@ let current:
 let theme: Theme = 'light';
 let request: IsoRequest | undefined;
 let isoOptions: IsoOptions | undefined;
+/** Every contour value seen in this view (presets aside), kept so unchecking one keeps it. */
+const seenValues = { contours_minutes: new Set<number>(), contours_meters: new Set<number>() };
+/** What the option row was last drawn from; an unchanged row is not redrawn. */
+let drawnControls = '';
 /** Increases with every change, so a slow recalculation cannot overwrite a newer one. */
 let changeSeq = 0;
 
@@ -117,6 +121,12 @@ function contourColor(rank: number, count: number, which: Theme): string {
   return `#${hex(mix(1))}${hex(mix(3))}${hex(mix(5))}`;
 }
 
+/** km² with two decimals, or two significant digits for areas below 0.01 km². */
+function formatArea(km2: number): string {
+  if (km2 === 0) return '0';
+  return km2 >= 0.01 ? String(Math.round(km2 * 100) / 100) : km2.toPrecision(2);
+}
+
 function contourLabel(c: { contour: number; metric: string }): string {
   return c.metric === 'time' ? `${c.contour} min` : `${c.contour} km`;
 }
@@ -138,8 +148,13 @@ function renderList(contours: Contour[]): void {
     const swatch = document.createElement('span');
     swatch.className = 'nb-swatch';
     swatch.style.background = contourColor(rank, contours.length, theme);
-    item.append(swatch, `Within ${contourLabel(c)} · ${c.area_km2} km²`);
-    item.addEventListener('click', () => fitTo(c));
+    // A button, so keyboard users can tab to an area and frame it with Enter or Space.
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'nb-item';
+    button.append(swatch, `Within ${contourLabel(c)} · ${formatArea(c.area_km2)} km²`);
+    button.addEventListener('click', () => fitTo(c));
+    item.appendChild(button);
     listEl.appendChild(item);
   });
 }
@@ -163,7 +178,10 @@ function fitTo(contour: Contour | undefined): void {
     current.map.flyTo({ center: c, duration: 0 });
     return;
   }
-  const lngs = points.map((p) => p[0]);
+  // Unwrapped around the centre, so an area crossing the 180° meridian is framed where it
+  // is instead of across the whole world.
+  const centre = current.marker.getLngLat().lng;
+  const lngs = points.map((p) => p[0] + 360 * Math.round((centre - p[0]) / 360));
   const lats = points.map((p) => p[1]);
   current.map.fitBounds(
     [
@@ -310,12 +328,16 @@ function setTheme(next: Theme): void {
 function drawControls(): void {
   if (!isoOptions || !request || !current || !app.getHostCapabilities()?.serverTools) {
     controlsEl.replaceChildren();
+    drawnControls = '';
     return;
   }
   const key = metricKey(request);
   const chosen = request[key] ?? [];
-  // The presets plus any value the model chose, in order.
-  const values = [...new Set([...isoOptions.presets[key], ...chosen])].sort((a, b) => a - b);
+  for (const v of chosen) seenValues[key].add(v);
+  // The presets plus any value chosen in this view so far, in order.
+  const values = [...new Set([...isoOptions.presets[key], ...seenValues[key]])].sort(
+    (a, b) => a - b,
+  );
   const options: RouteOptions = {
     choices: { mode: isoOptions.modes, metric: ['time', 'distance'] },
     multi: { [key]: values },
@@ -329,13 +351,12 @@ function drawControls(): void {
     if (k === 'contours_meters') return `${Number(v) / 1000} km`;
     return label(String(v));
   };
-  renderControls(
-    controlsEl,
-    options,
-    { ...request, metric: key === 'contours_meters' ? 'distance' : 'time' },
-    (patch) => void onOptionsChange(patch),
-    labelOf,
-  );
+  const rowValues = { ...request, metric: key === 'contours_meters' ? 'distance' : 'time' };
+  // Redrawing an unchanged row would drop focus and an open, unapplied departure time.
+  const signature = JSON.stringify([options, rowValues]);
+  if (signature === drawnControls && controlsEl.childElementCount > 0) return;
+  drawnControls = signature;
+  renderControls(controlsEl, options, rowValues, (patch) => void onOptionsChange(patch), labelOf);
 }
 
 async function onOptionsChange(patch: OptionValues): Promise<void> {
@@ -410,7 +431,9 @@ async function recalculate(next: IsoRequest, what: string, reframe = false): Pro
     context =
       'New areas: ' +
       (outcome.contours.length
-        ? outcome.contours.map((c) => `within ${contourLabel(c)} ${c.area_km2} km²`).join('; ')
+        ? outcome.contours
+            .map((c) => `within ${contourLabel(c)} ${formatArea(c.area_km2)} km²`)
+            .join('; ')
         : 'none found') +
       '.';
   } else {

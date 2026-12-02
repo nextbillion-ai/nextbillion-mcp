@@ -51,6 +51,12 @@ interface Contour {
   geometry: { type: string; coordinates: unknown };
 }
 
+/** km² with two decimals, or two significant digits for areas below 0.01 km². */
+export function formatArea(km2: number): string {
+  if (km2 === 0) return '0';
+  return km2 >= 0.01 ? String(Math.round(km2 * 100) / 100) : km2.toPrecision(2);
+}
+
 function contourLabel(value: number, metric: 'time' | 'distance'): string {
   return metric === 'time' ? `${value} min` : `${value} km`;
 }
@@ -113,7 +119,8 @@ export const showIsochrone: NbTool<typeof Schema> = {
       contours.push({
         contour: value,
         metric,
-        area_km2: Math.round(area / 10_000) / 100,
+        // Unrounded (to the m²), so a small area is not reported as 0.
+        area_km2: Math.round(area) / 1_000_000,
         geometry: feature.geometry as Contour['geometry'],
       });
     }
@@ -124,7 +131,9 @@ export const showIsochrone: NbTool<typeof Schema> = {
     if (contours.length > 0) {
       lines.push(
         `Reachable areas (${mode}) from (${request.origin.latitude}, ${request.origin.longitude}):`,
-        ...contours.map((c) => `- within ${contourLabel(c.contour, c.metric)}: ${c.area_km2} km²`),
+        ...contours.map(
+          (c) => `- within ${contourLabel(c.contour, c.metric)}: ${formatArea(c.area_km2)} km²`,
+        ),
       );
     } else {
       lines.push('No reachable area found from this point.');

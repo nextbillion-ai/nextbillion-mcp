@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { uiSupport } from '../../src/core/server.js';
 import { showAddress } from '../../src/tools/maps/show-address.js';
 import { ROUTE_OPTIONS, showDirections } from '../../src/tools/maps/show-directions.js';
-import { ISOCHRONE_OPTIONS, showIsochrone } from '../../src/tools/maps/show-isochrone.js';
+import { formatArea, ISOCHRONE_OPTIONS, showIsochrone } from '../../src/tools/maps/show-isochrone.js';
 import { showLocation } from '../../src/tools/maps/show-location.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 
@@ -382,6 +382,12 @@ describe('show_isochrone', () => {
     ],
   };
   const ORIGIN = { latitude: 1.28, longitude: 103.85 };
+
+  it('formats small areas without rounding them to zero', () => {
+    expect(formatArea(123.456)).toBe('123.46');
+    expect(formatArea(0.000492)).toBe('0.00049');
+    expect(formatArea(0)).toBe('0');
+  });
 
   it('asks for polygons, defaults to 10/20/30 minutes and reports each area', async () => {
     const { nb, requests } = fakeNbClient({ responses: [{ body: RESPONSE }] });

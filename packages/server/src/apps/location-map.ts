@@ -71,6 +71,9 @@ export function mapPageHtml(title: string, viewScript: string): string {
   #list { margin: 0; padding: 6px 12px 10px 28px; }
   #list li { margin: 2px 0; cursor: pointer; }
   #list li:hover { text-decoration: underline; }
+  #list .nb-item { all: unset; cursor: pointer; }
+  #list .nb-item:hover { text-decoration: underline; }
+  #list .nb-item:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
   .nb-top { font-weight: 600; }
   #summary { padding: 8px 12px 0; font-weight: 600; }
   #summary:empty { display: none; }
