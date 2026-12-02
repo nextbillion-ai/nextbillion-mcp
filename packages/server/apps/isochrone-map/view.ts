@@ -324,6 +324,17 @@ function setTheme(next: Theme): void {
   }
 }
 
+/** JSON with object keys sorted, so the same values in another key order compare equal. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : v,
+  );
+}
+
 /** The option row: mode, time or distance, contour values, departure time. */
 function drawControls(): void {
   if (!isoOptions || !request || !current || !app.getHostCapabilities()?.serverTools) {
@@ -353,7 +364,10 @@ function drawControls(): void {
   };
   const rowValues = { ...request, metric: key === 'contours_meters' ? 'distance' : 'time' };
   // Redrawing an unchanged row would drop focus and an open, unapplied departure time.
-  const signature = JSON.stringify([options, rowValues]);
+  // Only what the row shows, in a fixed key order: the server echoes the request with its
+  // keys in another order, and moving the centre does not change the row.
+  const { origin: _origin, ...shown } = rowValues;
+  const signature = stableJson([options, shown]);
   if (signature === drawnControls && controlsEl.childElementCount > 0) return;
   drawnControls = signature;
   renderControls(controlsEl, options, rowValues, (patch) => void onOptionsChange(patch), labelOf);
