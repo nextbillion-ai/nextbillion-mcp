@@ -11,9 +11,31 @@ const MAP_SESSION_META_KEY = 'ai.nextbillion/mapSession';
 /** NextBillion.ai brand colours (the logo's blue and purple). */
 const NB_BLUE = '#0063B3';
 const NB_PURPLE = '#8E5CAC';
-/** Height of the SDK's default pin at scale 1, and the space between pin and popup. */
+/** Size of the SDK's default pin at scale 1 (anchored at its tip), and the pin-popup gap. */
 const PIN_HEIGHT = 41;
+const PIN_HALF_WIDTH = 13.5;
 const POPUP_GAP = 6;
+
+/**
+ * Popup offset per anchor (the side of the popup that points at the pin): above the pin it
+ * clears the whole pin plus a gap; beside or below it only needs to clear the pin's width,
+ * so a popup placed beside the pin in a narrow map keeps its room.
+ */
+function popupOffsets(scale: number): Record<string, [number, number]> {
+  const above = -(PIN_HEIGHT * scale + POPUP_GAP);
+  const side = PIN_HALF_WIDTH * scale + POPUP_GAP;
+  const middle = -(PIN_HEIGHT * scale) / 2;
+  return {
+    top: [0, POPUP_GAP],
+    'top-left': [0, POPUP_GAP],
+    'top-right': [0, POPUP_GAP],
+    bottom: [0, above],
+    'bottom-left': [side, above],
+    'bottom-right': [-side, above],
+    left: [side, middle],
+    right: [-side, middle],
+  };
+}
 
 interface MappedPlace {
   label: string;
@@ -154,11 +176,9 @@ function addMarkers(
   const markers = places.map((place, index) => {
     const top = index === 0;
     const scale = top ? 1 : 0.8;
-    // The SDK's pin is 41px tall at scale 1 and anchored at its tip: lift the popup above it.
-    const popup = new nb.maps.Popup({
-      offset: Math.round(PIN_HEIGHT * scale) + POPUP_GAP,
-      closeButton: false,
-    }).setText(place.label);
+    const popup = new nb.maps.Popup({ offset: popupOffsets(scale), closeButton: false }).setText(
+      place.label,
+    );
     popups.push(popup);
     return new nb.maps.Marker({
       color: top ? NB_BLUE : NB_PURPLE,
