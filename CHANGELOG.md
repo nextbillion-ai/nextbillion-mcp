@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.2 — 2026-12-03
 
 - Route map option row: travel mode and fastest/shortest as buttons, roads to avoid as a
   multiple choice (common ones first, turn rules below), and the departure time ("Now" or a
