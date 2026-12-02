@@ -197,6 +197,9 @@ export function followDisplay(
     hooks.resize();
     if (Date.now() < reframeUntil) hooks.refit();
   }).observe(mapEl);
+  // Once the user acts (selects a stop, drags, pans), their camera wins over a pending fit.
+  document.addEventListener('pointerdown', () => (reframeUntil = 0), { capture: true });
+  document.addEventListener('keydown', () => (reframeUntil = 0), { capture: true });
   const apply = (context: McpUiHostContext | undefined): void => {
     const root = document.documentElement;
     const full = context?.displayMode === 'fullscreen';

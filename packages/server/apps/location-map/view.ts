@@ -157,7 +157,10 @@ function addMarkers(
   current = { map, markers, popups, session, theme };
   refit = () => {
     // Frame the pins where they are now (the top one may have been dragged).
-    if (markers.length < 2) return;
+    if (markers.length < 2) {
+      if (markers[0]) map.flyTo({ center: markers[0].getLngLat(), duration: 0 });
+      return;
+    }
     const lats = markers.map((m) => m.getLngLat().lat);
     const lngs = markers.map((m) => m.getLngLat().lng);
     map.fitBounds(
