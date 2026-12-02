@@ -7,6 +7,7 @@
 import { App, applyDocumentTheme } from '@modelcontextprotocol/ext-apps';
 import {
   NB_COLORS,
+  followDisplay,
   followTheme,
   showOnlyPopup,
   popupOffsets,
@@ -21,6 +22,15 @@ import {
   type NbSdk,
   type Theme,
 } from '../shared/map-common.js';
+import {
+  DEFAULTS,
+  avoidPhrase,
+  label,
+  renderControls,
+  routeOptionsOf,
+  type OptionValues,
+  type RouteOptions,
+} from './controls.js';
 
 interface Coordinate {
   latitude: number;
@@ -62,6 +72,10 @@ const mapEl = document.getElementById('map') as HTMLDivElement;
 const statusEl = document.getElementById('status') as HTMLDivElement;
 const summaryEl = document.getElementById('summary') as HTMLDivElement;
 const listEl = document.getElementById('list') as HTMLOListElement;
+/** The option row, between the map and the summary. */
+const controlsEl = document.createElement('div');
+controlsEl.id = 'controls';
+mapEl.after(controlsEl);
 
 let current:
   | {
@@ -80,6 +94,10 @@ let theme: Theme = 'light';
 let request: RouteRequest | undefined;
 /** Increases with every drag, so a slow recalculation cannot overwrite a newer one. */
 let dragSeq = 0;
+/** The editable options (from the tool result's _meta); undefined: no option row. */
+let routeOptions: RouteOptions | undefined;
+/** Truck options set in the chat, kept while the user tries another mode on the map. */
+let truckStash: OptionValues = {};
 
 function showStatus(text: string): void {
   statusEl.textContent = text;
@@ -174,8 +192,13 @@ function summaryText(result: RouteResult): string {
   if (result.distance_m === undefined || result.duration_s === undefined || !result.geometry) {
     return 'No route found between these points.';
   }
-  const mode = typeof result.request.mode === 'string' ? ` (${result.request.mode})` : '';
-  return `${(result.distance_m / 1000).toFixed(1)} km · ~${Math.round(result.duration_s / 60)} min${mode}`;
+  const mode = ` · ${label(typeof result.request.mode === 'string' ? result.request.mode : DEFAULTS.mode!)}`;
+  const avoid = avoidPhrase(result.request.avoid);
+  return (
+    `${(result.distance_m / 1000).toFixed(1)} km · ~${Math.round(result.duration_s / 60)} min` +
+    // A preference: Directions may still use e.g. a toll road when there is no alternative.
+    `${mode}${avoid ? ` · avoid ${avoid.toLowerCase()} where possible` : ''}`
+  );
 }
 
 function renderList(points: Coordinate[]): void {
@@ -195,8 +218,10 @@ function renderList(points: Coordinate[]): void {
   });
 }
 
-function render(result: RouteResult, session: MapSession | undefined): void {
+function render(result: RouteResult, session: MapSession | undefined, meta: unknown): void {
   request = result.request;
+  routeOptions = routeOptionsOf(meta);
+  truckStash = {};
   dragSeq++;
   showWarnings(result);
   current?.map.remove();
@@ -214,6 +239,7 @@ function render(result: RouteResult, session: MapSession | undefined): void {
   }
   try {
     drawMap(nb, session, points, routeLine(result));
+    drawControls();
   } catch (error) {
     // E.g. no working WebGL: the summary and points are still shown.
     console.error(error);
@@ -264,8 +290,14 @@ function drawMap(
   }
   // Fires for the first style and again after every theme switch (setStyle drops layers).
   map.on('style.load', () => drawRoute());
-  map.on('load', () => {
-    const fit: number[][] = line.length > 1 ? line : points.map((p) => [p.longitude, p.latitude]);
+  refit = () => {
+    // After a drag the route and markers have moved: frame what is drawn now.
+    const drawn = current?.line ?? line;
+    const fit: number[][] =
+      drawn.length > 1
+        ? drawn
+        : (current?.markers ?? []).map((m) => [m.getLngLat().lng, m.getLngLat().lat]);
+    if (fit.length === 0) return;
     const lngs = fit.map((c) => c[0]!);
     const lats = fit.map((c) => c[1]!);
     map.fitBounds(
@@ -275,7 +307,8 @@ function drawMap(
       ],
       { padding: 50, maxZoom: 15, duration: 0 },
     );
-  });
+  };
+  map.on('load', () => refit?.());
   map.on('error', () => {
     if (current && Date.now() / 1000 >= current.session.expiresAt) {
       showStatus('This map has expired. Ask again to see it.');
@@ -362,13 +395,50 @@ function setTheme(next: Theme): void {
   }
 }
 
-/**
- * The user dropped a point somewhere else: recalculate the route through the host (with
- * show_directions, which also renews the map session), redraw it and tell the model.
- */
+/** Draws the option row (only when the host lets the view recalculate the route). */
+function drawControls(): void {
+  if (!routeOptions || !request || !current || !app.getHostCapabilities()?.serverTools) {
+    controlsEl.replaceChildren();
+    return;
+  }
+  renderControls(controlsEl, routeOptions, request, (patch) => void onOptionsChange(patch));
+}
+
+/** The user changed an option on the map: recalculate with it and tell the model. */
+async function onOptionsChange(patch: OptionValues): Promise<void> {
+  if (!request || !routeOptions) return;
+  const next: RouteRequest = { ...request, ...patch };
+  const truckKeys = routeOptions.readOnly;
+  if ('mode' in patch && request.mode === 'truck' && next.mode !== 'truck') {
+    // Truck options are invalid for other modes: keep them aside until truck is chosen again.
+    truckStash = Object.fromEntries(truckKeys.filter((k) => k in next).map((k) => [k, next[k]]));
+    for (const key of truckKeys) delete next[key];
+  } else if ('mode' in patch && next.mode === 'truck') {
+    Object.assign(next, truckStash);
+    truckStash = {};
+  }
+  for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+  const changed = Object.keys(patch)
+    .map((key) => {
+      const value = next[key];
+      if (value === undefined) {
+        return DEFAULTS[key]
+          ? `${key} to ${DEFAULTS[key]} (the default)`
+          : `${key} to unset (the default)`;
+      }
+      if (Array.isArray(value)) return `${key} to ${value.join(', ')}`;
+      if (key === 'departure_time' && typeof value === 'number') {
+        return `departure_time to ${value} (${new Date(value * 1000).toISOString()})`;
+      }
+      return `${key} to ${String(value)}`;
+    })
+    .join(', ');
+  await recalculate(next, `changed ${changed} on the route map`);
+}
+
+/** The user dropped a point somewhere else: recalculate with the moved point. */
 async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): Promise<void> {
   if (!request) return;
-  const seq = ++dragSeq;
   const points = pointsOf(request);
   points[index] = toCoordinate(lngLat);
   const next: RouteRequest = {
@@ -377,11 +447,21 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
     destination: points[points.length - 1]!,
     ...(points.length > 2 ? { waypoints: points.slice(1, -1) } : {}),
   };
+  await recalculate(next, `moved ${movedName(index, points.length)} on the route map`);
+}
+
+/**
+ * Recalculates the route for `next` through the host (with show_directions, which also
+ * renews the map session), redraws it and tells the model what the user did (`what`).
+ */
+async function recalculate(next: RouteRequest, what: string): Promise<void> {
+  const seq = ++dragSeq;
+  const points = pointsOf(next);
   request = next;
   renderList(points);
+  drawControls();
   summaryEl.textContent = 'Recalculating the route…';
   hideStatus();
-
   let outcome: RouteResult | undefined;
   let failure = 'The route could not be recalculated.';
   /** Whether Directions itself said there is no route (HTTP 422), not e.g. a timeout. */
@@ -442,14 +522,25 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
           {
             type: 'text',
             text:
-              `The user moved ${movedName(index, points.length)} on the route map. ` +
-              `Points now: ${described}. ${context} Use these points and this outcome when ` +
+              `The user ${what}. Points now: ${described}. Options now: ${optionsText(next)}. ` +
+              `${context} Use these points, these options and this outcome when ` +
               'the user refers to the route on the map.',
           },
         ],
       })
       .catch((error: unknown) => console.error(error));
   }
+}
+
+/** The non-point arguments, e.g. "mode=truck, avoid=toll|highway" ("defaults" if none). */
+function optionsText(req: RouteRequest): string {
+  const parts = Object.entries(req)
+    .filter(([key]) => !['origin', 'destination', 'waypoints'].includes(key))
+    .map(
+      ([key, value]) =>
+        `${key}=${Array.isArray(value) ? value.join('|') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`,
+    );
+  return parts.length ? parts.join(', ') : 'defaults';
 }
 
 /** The text of a failed tool result. */
@@ -467,7 +558,10 @@ function announceDragging(): void {
       content: [
         {
           type: 'text',
-          text: 'The user can drag the start, end and stops on the route map to change the route.',
+          text: routeOptions
+            ? 'The user can drag the start, end and stops and change the travel mode, route ' +
+              'type, roads to avoid and departure time on the route map to change the route.'
+            : 'The user can drag the start, end and stops on the route map to change the route.',
         },
       ],
     })
@@ -482,8 +576,19 @@ function isRouteResult(value: unknown): value is RouteResult {
   );
 }
 
-const app = new App({ name: 'NextBillion.ai route map', version: '1.0.0' });
+const app = new App(
+  { name: 'NextBillion.ai route map', version: '1.0.0' },
+  { availableDisplayModes: ['inline', 'fullscreen'] },
+);
 const theming = followTheme(app, setTheme);
+/** Re-frames the current route; called after the host enlarges or shrinks the view. */
+let refit: (() => void) | undefined;
+const display = followDisplay(app, mapEl, {
+  resize: () => current?.map.resize(),
+  refit: () => {
+    if (current) refit?.();
+  },
+});
 
 app.ontoolresult = (result) => {
   if (result.isError || !isRouteResult(result.structuredContent)) {
@@ -491,7 +596,7 @@ app.ontoolresult = (result) => {
     showStatus('The route could not be calculated.');
     return;
   }
-  render(result.structuredContent, sessionOf(result._meta));
+  render(result.structuredContent, sessionOf(result._meta), result._meta);
 };
 
 app.ontoolcancelled = () => {
@@ -507,4 +612,7 @@ app.onteardown = async () => {
 
 app.onerror = (error) => console.error(error);
 
-void app.connect().then(() => theming.connected());
+void app.connect().then(() => {
+  theming.connected();
+  display.connected();
+});

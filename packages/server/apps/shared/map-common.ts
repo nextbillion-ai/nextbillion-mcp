@@ -4,6 +4,8 @@
  * theme.
  */
 
+import type { App, McpUiHostContext } from '@modelcontextprotocol/ext-apps';
+
 export const MAP_SESSION_META_KEY = 'ai.nextbillion/mapSession';
 
 export type Theme = 'light' | 'dark';
@@ -37,6 +39,7 @@ export interface NbMapInstance {
   fitBounds(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): void;
   flyTo(options: Record<string, unknown>): void;
   remove(): void;
+  resize(): void;
   getStyle(): { layers?: Array<{ id: string; type: string }> } | undefined;
   getSource(id: string): { setData(data: unknown): void } | undefined;
   addSource(id: string, source: Record<string, unknown>): void;
@@ -54,6 +57,7 @@ export interface NbMarker {
   getPopup(): NbPopup | undefined;
   getElement(): HTMLElement;
   remove(): void;
+  resize(): void;
 }
 export interface NbPopup {
   setText(text: string): NbPopup;
@@ -167,4 +171,61 @@ export function followTheme(
       if (hostTheme) apply(hostTheme);
     },
   };
+}
+
+/** How long after a display-mode switch size changes still re-frame the map (the host
+ * may resize the iframe in steps, before or after it announces the new mode). */
+const REFRAME_WINDOW_MS = 1000;
+
+/**
+ * Lets the map fill the host's container when the host shows the view enlarged
+ * (displayMode "fullscreen"): sets `data-display` and `--nb-full-height` on <html> for the
+ * page CSS. The map canvas follows the actual size of `mapEl` (a ResizeObserver: the list,
+ * a warning or the host can change it at any time) through `resize`. Only a display-mode
+ * switch re-frames the result (`refit`), using the final size; a size change within the
+ * same mode keeps the user's camera. Chains onto any hostcontextchanged handler already
+ * set (followTheme), so call it after that.
+ */
+export function followDisplay(
+  app: App,
+  mapEl: HTMLElement,
+  hooks: { resize(): void; refit(): void },
+): { connected(): void } {
+  let mode: string | undefined;
+  let reframeUntil = 0;
+  new ResizeObserver(() => {
+    hooks.resize();
+    if (Date.now() < reframeUntil) hooks.refit();
+  }).observe(mapEl);
+  // Once the user moves the camera (pans or drags the map, selects a list item, uses a
+  // control), their camera wins over a pending fit; a click on blank space does not.
+  const cancel = (event: Event): void => {
+    const target = event.target as Element | null;
+    if (target?.closest?.('#map, li, button, input, select')) reframeUntil = 0;
+  };
+  document.addEventListener('pointerdown', cancel, { capture: true });
+  document.addEventListener('keydown', cancel, { capture: true });
+  mapEl.addEventListener('wheel', () => (reframeUntil = 0), { capture: true, passive: true });
+  const apply = (context: McpUiHostContext | undefined): void => {
+    const root = document.documentElement;
+    const full = context?.displayMode === 'fullscreen';
+    const dims = context?.containerDimensions;
+    const height = dims && 'height' in dims ? dims.height : undefined;
+    root.dataset.display = full ? 'fullscreen' : 'inline';
+    if (full) root.style.setProperty('--nb-full-height', height ? `${height}px` : '100vh');
+    else root.style.removeProperty('--nb-full-height');
+    const next = full ? 'fullscreen' : 'inline';
+    if (mode !== undefined && next !== mode) {
+      reframeUntil = Date.now() + REFRAME_WINDOW_MS;
+      hooks.resize();
+      hooks.refit();
+    }
+    mode = next;
+  };
+  const previous = app.onhostcontextchanged;
+  app.onhostcontextchanged = (context) => {
+    previous?.(context);
+    if ('displayMode' in context || 'containerDimensions' in context) apply(app.getHostContext());
+  };
+  return { connected: () => apply(app.getHostContext()) };
 }

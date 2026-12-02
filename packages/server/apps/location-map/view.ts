@@ -7,6 +7,7 @@
 import { App, applyDocumentTheme } from '@modelcontextprotocol/ext-apps';
 import {
   NB_COLORS,
+  followDisplay,
   followTheme,
   showOnlyPopup,
   popupOffsets,
@@ -154,18 +155,24 @@ function addMarkers(
   });
   markers[0]!.on('dragend', () => void onDragEnd(markers[0]!.getLngLat()));
   current = { map, markers, popups, session, theme };
-  map.on('load', () => {
-    if (places.length > 1) {
-      const lats = places.map((p) => p.latitude);
-      const lngs = places.map((p) => p.longitude);
-      map.fitBounds(
-        [
-          [Math.min(...lngs), Math.min(...lats)],
-          [Math.max(...lngs), Math.max(...lats)],
-        ],
-        { padding: 60, maxZoom: 16, duration: 0 },
-      );
+  refit = () => {
+    // Frame the pins where they are now (the top one may have been dragged).
+    if (markers.length < 2) {
+      if (markers[0]) map.flyTo({ center: markers[0].getLngLat(), duration: 0 });
+      return;
     }
+    const lats = markers.map((m) => m.getLngLat().lat);
+    const lngs = markers.map((m) => m.getLngLat().lng);
+    map.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: 60, maxZoom: 16, duration: 0 },
+    );
+  };
+  map.on('load', () => {
+    if (places.length > 1) refit?.();
     markers[0]?.togglePopup();
   });
   map.on('error', () => {
@@ -263,9 +270,20 @@ function isPlace(value: unknown): value is MappedPlace {
   );
 }
 
-const app = new App({ name: 'NextBillion.ai location map', version: '1.0.0' });
+const app = new App(
+  { name: 'NextBillion.ai location map', version: '1.0.0' },
+  { availableDisplayModes: ['inline', 'fullscreen'] },
+);
 
 const theming = followTheme(app, setTheme);
+/** Re-frames the current result; called after the host enlarges or shrinks the view. */
+let refit: (() => void) | undefined;
+const display = followDisplay(app, mapEl, {
+  resize: () => current?.map.resize(),
+  refit: () => {
+    if (current) refit?.();
+  },
+});
 
 app.ontoolresult = (result) => {
   if (result.isError) {
@@ -291,4 +309,7 @@ app.onteardown = async () => {
 
 app.onerror = (error) => console.error(error);
 
-void app.connect().then(() => theming.connected());
+void app.connect().then(() => {
+  theming.connected();
+  display.connected();
+});

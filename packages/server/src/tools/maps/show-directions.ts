@@ -1,12 +1,31 @@
 import * as z from 'zod/v4';
 import { MAP_SESSION_META_KEY } from '../../apps/location-map.js';
 import { ROUTE_MAP_URI } from '../../apps/route-map.js';
-import { AVOID_VALUES } from '../routing/directions.js';
-import { CoordinateSchema, toLatLng, toLatLngList, type Coordinate } from '../shared/geo.js';
-import { READ_ONLY, textResult, type NbTool } from '../types.js';
+import { AVOID_VALUES, directions } from '../routing/directions.js';
+import {
+  CoordinateSchema,
+  checkTruckRouteOptions,
+  toLatLng,
+  toLatLngList,
+  type Coordinate,
+} from '../shared/geo.js';
+import { READ_ONLY, ToolInputError, textResult, type NbTool } from '../types.js';
 
 /** Waypoints the map can show and the user can drag; directions itself accepts 200. */
 const MAX_WAYPOINTS = 25;
+
+/** Truck options, as in directions (same definitions, so the two tools cannot drift). */
+const truck = directions.inputSchema.shape;
+
+/** Options the map shows as read-only labels; the user changes them in the conversation. */
+const TRUCK_KEYS = [
+  'truck_type',
+  'prefer',
+  'require',
+  'truck_size_cm',
+  'truck_weight_kg',
+  'truck_axle_load',
+] as const;
 
 const Schema = z.strictObject({
   origin: CoordinateSchema.describe('Route start (a routable land location)'),
@@ -33,9 +52,32 @@ const Schema = z.strictObject({
     .int()
     .optional()
     .describe('Departure as a UNIX timestamp in seconds, for typical-traffic routing'),
+  truck_type: truck.truck_type,
+  prefer: truck.prefer,
+  require: truck.require,
+  truck_size_cm: truck.truck_size_cm.describe('Truck dimensions in cm (mode=truck only)'),
+  truck_weight_kg: truck.truck_weight_kg.describe('Truck gross weight in kg (mode=truck only)'),
+  truck_axle_load: truck.truck_axle_load.describe('Load per axle in tonnes (mode=truck only)'),
 });
 
 type Args = z.output<typeof Schema>;
+
+/** _meta key of the option controls the route map draws (to the view, not the model). */
+export const ROUTE_OPTIONS_META_KEY = 'ai.nextbillion/routeOptions';
+
+/**
+ * The editable options and their values, read from the input schema so the map's controls
+ * follow it: single choices (mode, route_type), a multiple choice (avoid) and a time.
+ */
+export const ROUTE_OPTIONS = {
+  choices: {
+    mode: Schema.shape.mode.unwrap().options,
+    route_type: Schema.shape.route_type.unwrap().options,
+  },
+  multi: { avoid: AVOID_VALUES.filter((v) => v !== 'none') },
+  time: ['departure_time'],
+  readOnly: [...TRUCK_KEYS],
+};
 
 interface Leg {
   distance_m: number;
@@ -107,13 +149,16 @@ export const showDirections: NbTool<typeof Schema> = {
   description:
     'Calculate a route and show it to the user on an interactive NextBillion.ai map: the ' +
     'route line with its start, end and intermediate stops. The user can drag any of these ' +
-    'points; the route is then recalculated and redrawn, and the new route is reported back. ' +
+    'points or change the travel mode, route type, roads to avoid and departure time; the route ' +
+    'is then recalculated and redrawn, and the new route is reported back. ' +
     'Use when the user wants to see or adjust a route. Returns the total and per-leg distance ' +
-    'and duration as text in every host. For route data without a map (alternatives, truck ' +
-    'options, turn-by-turn steps, up to 200 waypoints) use directions; for a static image ' +
+    'and duration as text in every host. For route data without a map (alternatives, ' +
+    'hazmat, emission class, turn-by-turn steps, up to 200 waypoints) use directions; for a static image ' +
     'use static_route_map. Parameters: origin, destination {latitude, longitude} (required); ' +
     `optional waypoints (max ${MAX_WAYPOINTS}), mode (car | truck | motorcycle | bike | walk), ` +
-    'route_type (fastest | shortest), avoid, departure_time. Example: {"origin": {"latitude": ' +
+    'route_type (fastest | shortest), avoid, departure_time; for mode truck also truck_type ' +
+    '(with prefer: "truck_route"), require, truck_size_cm, truck_weight_kg, truck_axle_load. ' +
+    'Example: {"origin": {"latitude": ' +
     '1.2847, "longitude": 103.8514}, "destination": {"latitude": 1.3644, "longitude": ' +
     '103.9915}, "waypoints": [{"latitude": 1.3008, "longitude": 103.8559}]}',
   inputSchema: Schema,
@@ -122,6 +167,11 @@ export const showDirections: NbTool<typeof Schema> = {
   uiResourceUri: ROUTE_MAP_URI,
   async run(args: Args, nb, context) {
     const waypoints = args.waypoints ?? [];
+    const truckSet = TRUCK_KEYS.filter((k) => args[k] !== undefined);
+    if (truckSet.length > 0 && args.mode !== 'truck') {
+      throw new ToolInputError(`${truckSet.join(', ')} apply to mode: "truck" only.`);
+    }
+    checkTruckRouteOptions(args, 'flexible');
     const response = await nb.postJson<{ routes?: Array<Record<string, unknown>> }>(
       '/directions/json',
       { option: 'flexible' },
@@ -133,6 +183,14 @@ export const showDirections: NbTool<typeof Schema> = {
         route_type: args.route_type,
         avoid: args.avoid?.length ? args.avoid.join('|') : undefined,
         departure_time: args.departure_time,
+        prefer: args.prefer,
+        require: args.require,
+        truck_type: args.truck_type?.length ? args.truck_type.join('|') : undefined,
+        truck_size: args.truck_size_cm
+          ? `${args.truck_size_cm.height},${args.truck_size_cm.width},${args.truck_size_cm.length}`
+          : undefined,
+        truck_weight: args.truck_weight_kg,
+        truck_axle_load: args.truck_axle_load,
         geometry: 'polyline',
       },
     );
@@ -189,7 +247,10 @@ export const showDirections: NbTool<typeof Schema> = {
     // As in map-view.ts: the map session goes in _meta (to the view, not the model), withheld
     // only from hosts that declared capabilities without MCP Apps.
     if (ui !== 'no' && context?.issueMapSession) {
-      result._meta = { [MAP_SESSION_META_KEY]: context.issueMapSession() };
+      result._meta = {
+        [MAP_SESSION_META_KEY]: context.issueMapSession(),
+        [ROUTE_OPTIONS_META_KEY]: ROUTE_OPTIONS,
+      };
     }
     return result;
   },

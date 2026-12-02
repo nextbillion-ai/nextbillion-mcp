@@ -74,6 +74,33 @@ export function mapPageHtml(title: string, viewScript: string): string {
   .nb-top { font-weight: 600; }
   #summary { padding: 8px 12px 0; font-weight: 600; }
   #summary:empty { display: none; }
+  /* Route options row (route map). */
+  :root { --nb-line: #D9DCE3; --nb-seg: #F1F3F7; --nb-on: #0063B3; --nb-pop: #FFFFFF; }
+  :root[data-theme="dark"] { --nb-line: #3A3D4A; --nb-seg: #2A2D3A; --nb-on: #2F8FE0; --nb-pop: #2A2D3A; }
+  #controls:empty { display: none; }
+  .nb-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px 0; }
+  .nb-bar button { font: inherit; color: inherit; cursor: pointer; }
+  .nb-seg { display: inline-flex; background: var(--nb-seg); border-radius: 8px; padding: 2px; }
+  .nb-seg button { border: 0; background: none; padding: 4px 9px; border-radius: 6px; color: var(--nb-muted); }
+  .nb-seg button.on { background: var(--nb-on); color: #fff; }
+  .nb-btn { border: 1px solid var(--nb-line); background: none; border-radius: 8px; padding: 4px 10px; display: inline-flex; gap: 6px; align-items: center; }
+  .nb-btn.open { border-color: var(--nb-on); }
+  .nb-apply { background: var(--nb-on); border-color: var(--nb-on); color: #fff !important; }
+  .nb-btn b { background: var(--nb-on); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 12px; }
+  .nb-pop { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin: 8px 12px 0; padding: 8px 12px; background: var(--nb-pop); border: 1px solid var(--nb-line); border-radius: 8px; }
+  .nb-pop[hidden] { display: none; }
+  .nb-pop label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
+  .nb-pop input[type=checkbox] { accent-color: var(--nb-on); margin: 0; }
+  .nb-pop hr { flex-basis: 100%; border: 0; border-top: 1px solid var(--nb-line); margin: 2px 0; }
+  .nb-time input { font: inherit; color: inherit; background: none; border: 1px solid var(--nb-line); border-radius: 6px; padding: 3px 6px; color-scheme: light dark; }
+  .nb-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 0; }
+  .nb-chip { background: var(--nb-seg); color: var(--nb-muted); border-radius: 12px; padding: 1px 10px; font-size: 12px; }
+  .nb-hint { color: var(--nb-muted); font-size: 12px; }
+  /* Enlarged by the host: the map takes all the height the text below does not need. */
+  :root[data-display="fullscreen"] body { height: var(--nb-full-height, 100vh); display: flex; flex-direction: column; overflow-y: auto; }
+  :root[data-display="fullscreen"] body > * { flex: 0 0 auto; }
+  :root[data-display="fullscreen"] #map { flex: 1 1 auto; height: auto; min-height: min(240px, 50vh); }
+  :root[data-display="fullscreen"] #list { max-height: 30vh; overflow-y: auto; }
   /* Popup colours follow the theme (the SDK stylesheet fixes a white background). */
   .maplibregl-popup-content { background: var(--nb-popup-bg); color: var(--nb-popup-text); padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
   .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--nb-popup-bg); }
