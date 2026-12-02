@@ -77,8 +77,6 @@ let current:
 let theme: Theme = 'light';
 /** The last request: the points on screen in order (start, stops, end) and the options. */
 let request: RouteRequest | undefined;
-/** The result whose route is on screen, to go back to after a failed drag. */
-let lastGood: RouteResult | undefined;
 /** Increases with every drag, so a slow recalculation cannot overwrite a newer one. */
 let dragSeq = 0;
 
@@ -198,7 +196,6 @@ function renderList(points: Coordinate[]): void {
 
 function render(result: RouteResult, session: MapSession | undefined): void {
   request = result.request;
-  lastGood = result;
   dragSeq++;
   showWarnings(result);
   current?.map.remove();
@@ -385,11 +382,13 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
   hideStatus();
 
   let outcome: RouteResult | undefined;
+  let failure = 'The route could not be recalculated.';
   try {
     const result = await app.callServerTool({ name: 'show_directions', arguments: next });
     if (seq !== dragSeq) return;
     const structured = result.structuredContent as RouteResult | undefined;
     if (!result.isError && structured?.request) outcome = structured;
+    else failure = errorReason(result.content) ?? failure;
     const session = sessionOf(result._meta);
     if (session && current) {
       sdk()?.setApiKey(session.token);
@@ -399,35 +398,33 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
     console.error(error);
     if (seq !== dragSeq) return;
   }
-  if (!outcome) {
-    // E.g. Directions rejected the point (HTTP 422, not routable): put the points back
-    // where the route on screen still goes through them.
-    const back = lastGood?.request ?? request;
-    request = back;
-    if (lastGood) showWarnings(lastGood);
-    const restored = pointsOf(back);
-    current?.markers.forEach((m, i) => {
-      const p = restored[i];
-      if (p) m.setLngLat({ lat: p.latitude, lng: p.longitude });
-    });
-    renderList(restored);
-    summaryEl.textContent = 'No route through that point; it was moved back.';
-    return;
+
+  const described = points
+    .map((p, i) => `${pointName(i, points.length)} (${p.latitude}, ${p.longitude})`)
+    .join(', ');
+  let context: string;
+  if (outcome) {
+    summaryEl.textContent = summaryText(outcome);
+    showWarnings(outcome);
+    context =
+      `New route: ${summaryText(outcome)}.` +
+      (outcome.warnings?.length ? ` Warnings: ${outcome.warnings.join('; ')}.` : '');
+  } else {
+    // E.g. Directions rejected the point (HTTP 422, not routable). The point stays where the
+    // user put it and the reason is shown; the old route no longer goes through the points,
+    // so it is removed until a drag yields a route again.
+    summaryEl.textContent = 'No route between these points.';
+    showStatus(`⚠ ${failure}`);
+    context = `No route could be calculated: ${failure}`;
   }
-  lastGood = outcome;
-  summaryEl.textContent = summaryText(outcome);
-  showWarnings(outcome);
   if (current) {
-    const route = routeLine(outcome);
+    const route = outcome ? routeLine(outcome) : { line: [], restricted: [] };
     current.line = route.line;
     current.restricted = route.restricted;
     if (current.map.getSource(ROUTE_SOURCE)) drawRoute();
   }
 
   if (app.getHostCapabilities()?.updateModelContext) {
-    const described = points
-      .map((p, i) => `${pointName(i, points.length)} (${p.latitude}, ${p.longitude})`)
-      .join(', ');
     await app
       .updateModelContext({
         content: [
@@ -435,15 +432,21 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
             type: 'text',
             text:
               `The user moved ${movedName(index, points.length)} on the route map. ` +
-              `Points now: ${described}. New route: ${summaryText(outcome)}.` +
-              (outcome.warnings?.length ? ` Warnings: ${outcome.warnings.join('; ')}.` : '') +
-              ' Use this route ' +
-              'when the user refers to the route on the map.',
+              `Points now: ${described}. ${context} Use these points and this outcome when ` +
+              'the user refers to the route on the map.',
           },
         ],
       })
       .catch((error: unknown) => console.error(error));
   }
+}
+
+/** The reason in a failed tool result, without the generic "NextBillion API error" prefix. */
+function errorReason(content: unknown): string | undefined {
+  const text = (content as Array<{ type?: string; text?: string }> | undefined)?.find(
+    (c) => c.type === 'text' && c.text,
+  )?.text;
+  return text?.replace(/^NextBillion API error \(HTTP \d+\):\s*/, '').trim() || undefined;
 }
 
 /** Tells the model the user can move the points (only when the host lets the view call tools). */
