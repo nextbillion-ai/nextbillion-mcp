@@ -8,6 +8,13 @@ import { App } from '@modelcontextprotocol/ext-apps';
 
 const MAP_SESSION_META_KEY = 'ai.nextbillion/mapSession';
 
+/** NextBillion.ai brand colours (the logo's blue and purple). */
+const NB_BLUE = '#0063B3';
+const NB_PURPLE = '#8E5CAC';
+/** Height of the SDK's default pin at scale 1, and the space between pin and popup. */
+const PIN_HEIGHT = 41;
+const POPUP_GAP = 6;
+
 interface MappedPlace {
   label: string;
   latitude: number;
@@ -145,9 +152,19 @@ function addMarkers(
 ): void {
   const popups: NbPopup[] = [];
   const markers = places.map((place, index) => {
-    const popup = new nb.maps.Popup({ offset: 25, closeButton: false }).setText(place.label);
+    const top = index === 0;
+    const scale = top ? 1 : 0.8;
+    // The SDK's pin is 41px tall at scale 1 and anchored at its tip: lift the popup above it.
+    const popup = new nb.maps.Popup({
+      offset: Math.round(PIN_HEIGHT * scale) + POPUP_GAP,
+      closeButton: false,
+    }).setText(place.label);
     popups.push(popup);
-    return new nb.maps.Marker(index === 0 ? { draggable: true } : { color: '#8a94a6', scale: 0.8 })
+    return new nb.maps.Marker({
+      color: top ? NB_BLUE : NB_PURPLE,
+      scale,
+      ...(top ? { draggable: true } : {}),
+    })
       .setLngLat({ lat: place.latitude, lng: place.longitude })
       .setPopup(popup)
       .addTo(map);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2 — 2026-12-03
+
+- Map view styling: the popup text is always dark on its white background (in a dark host
+  theme it was white on white), the popup sits a few pixels above the pin instead of on its
+  tip, and the pins use the NextBillion.ai brand colours (blue for the top match, purple for
+  the other matches) in place of the Web SDK's default teal.
+
 ## 0.6.1 — 2026-12-02
 
 - The interactive map now also appears in hosts that speak a 2025 protocol revision but do

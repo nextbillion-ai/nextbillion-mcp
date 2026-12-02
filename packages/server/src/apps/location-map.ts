@@ -62,6 +62,8 @@ export function locationMapHtml(): string {
   #list li { margin: 2px 0; cursor: pointer; }
   #list li:hover { text-decoration: underline; }
   .nb-top { font-weight: 600; }
+  /* The popup has a white background whatever the host theme, so its text is always dark. */
+  .maplibregl-popup-content { color: #1B1C29; padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 </style>
 </head>
 <body>
