@@ -30,7 +30,7 @@ import {
   routeOptionsOf,
   type OptionValues,
   type RouteOptions,
-} from './controls.js';
+} from '../shared/controls.js';
 
 interface Coordinate {
   latitude: number;

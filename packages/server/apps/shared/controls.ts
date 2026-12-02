@@ -1,19 +1,25 @@
 /**
- * The option row of the route map: single choices (mode, route type), a multiple choice
- * (roads to avoid) and the departure time, drawn from the descriptor show_directions puts
- * in `_meta` (read from its input schema), plus read-only labels for options set in the
- * conversation (truck type, size, weight). Changing a control calls `onChange` with the
- * changed options; the view recalculates the route.
+ * The option row of the map views: single choices (e.g. mode, route type), multiple
+ * choices (e.g. roads to avoid, contour values) and a departure time, drawn from a
+ * descriptor the tool puts in `_meta` (read from its input schema), plus read-only labels
+ * for options set in the conversation (truck type, size, weight). Changing a control calls
+ * `onChange` with the changed options; the view recalculates.
  */
 
 export const ROUTE_OPTIONS_META_KEY = 'ai.nextbillion/routeOptions';
 
 export interface RouteOptions {
   choices: Record<string, string[]>;
-  multi: Record<string, string[]>;
+  multi: Record<string, Array<string | number>>;
   time: string[];
   readOnly: string[];
+  /** Most / fewest values a multiple choice may have (default: any / none). */
+  multiMax?: Record<string, number>;
+  multiMin?: Record<string, number>;
 }
+
+/** Display text of an option value; the default reads the built-in labels. */
+export type LabelOf = (key: string, value: string | number) => string;
 
 export type OptionValues = Record<string, unknown>;
 
@@ -42,6 +48,11 @@ const LABELS: Record<string, string> = {
   right_turn: 'Right turns',
   service_road: 'Service roads',
   departure_time: 'Depart',
+  metric: 'Measure by',
+  time: 'Time',
+  distance: 'Distance',
+  contours_minutes: 'Minutes',
+  contours_meters: 'Distances',
   rigid_truck: 'Rigid truck',
   semi_trailer: 'Semi-trailer',
   b_double: 'B-double',
@@ -53,7 +64,9 @@ const LABELS: Record<string, string> = {
 export const DEFAULTS: Record<string, string> = { mode: 'car', route_type: 'fastest' };
 
 /** Multiple-choice values listed first, above a separator (the rest are turn rules). */
-const COMMON = new Set(['toll', 'highway', 'ferry', 'tunnel']);
+const COMMON = new Set<string | number>(['toll', 'highway', 'ferry', 'tunnel']);
+
+const defaultLabelOf: LabelOf = (_key, value) => label(String(value));
 
 export function label(value: string): string {
   return LABELS[value] ?? value.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -138,6 +151,7 @@ export function renderControls(
   options: RouteOptions,
   values: OptionValues,
   onChange: (patch: OptionValues) => void,
+  labelOf: LabelOf = defaultLabelOf,
 ): void {
   const reopen = openKey;
   // Redrawing replaces the controls: move keyboard focus to the same control afterwards.
@@ -155,7 +169,7 @@ export function renderControls(
     seg.setAttribute('aria-label', label(key));
     const selected = typeof values[key] === 'string' ? values[key] : DEFAULTS[key];
     for (const choice of choices) {
-      const button = el('button', choice === selected ? 'on' : '', label(choice));
+      const button = el('button', choice === selected ? 'on' : '', labelOf(key, choice));
       button.type = 'button';
       button.setAttribute('role', 'radio');
       button.setAttribute('aria-checked', String(choice === selected));
@@ -171,10 +185,12 @@ export function renderControls(
   for (const [key, choices] of Object.entries(options.multi)) {
     // Only real choices count ("none" is the API's explicit empty selection).
     const chosen = new Set(
-      (Array.isArray(values[key]) ? (values[key] as string[]) : []).filter((v) =>
+      (Array.isArray(values[key]) ? (values[key] as Array<string | number>) : []).filter((v) =>
         choices.includes(v),
       ),
     );
+    const max = options.multiMax?.[key] ?? Infinity;
+    const min = options.multiMin?.[key] ?? 0;
     const wrap = el('div', 'nb-drop');
     const button = el('button', 'nb-btn');
     button.type = 'button';
@@ -196,14 +212,16 @@ export function renderControls(
       box.type = 'checkbox';
       box.checked = chosen.has(choice);
       box.dataset.focusKey = `${key}:${choice}`;
+      // Within the tool's limits (e.g. at most 4 contours, at least 1).
+      box.disabled = box.checked ? chosen.size <= min : chosen.size >= max;
       box.addEventListener('change', () => {
         if (box.checked) chosen.add(choice);
         else chosen.delete(choice);
-        // Keep the schema's order; an empty list means no avoid option at all.
+        // Keep the listed order; an empty list means the option is not set at all.
         const next = choices.filter((c) => chosen.has(c));
         onChange({ [key]: next.length ? next : undefined });
       });
-      row.append(box, label(choice));
+      row.append(box, labelOf(key, choice));
       pop.appendChild(row);
     });
     wireDropdown(wrap, button, pop, panels, key, reopen);

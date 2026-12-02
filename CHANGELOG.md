@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- New tool `show_isochrone`: calculates the areas reachable from a point within up to four
+  travel times (default 10/20/30 min) or distances and shows them on an interactive
+  NextBillion.ai map as nested shaded areas (logo blue inside to purple outside) around a
+  draggable centre, with an option row (mode, time or distance, contour values, departure
+  time). Moving the centre or changing an option recalculates through the host and tells
+  the model. Every host gets each area and its size in km² as text. New view resource
+  `ui://nextbillion/isochrone-map-v1.html` (light/dark, enlarged view). 31 tools.
+- The option row code is shared by the map views (apps/shared/controls.ts); multiple
+  choices can now hold numbers and have a minimum and maximum number of values.
+
 ## 0.7.2 — 2026-12-03
 
 - Route map option row: travel mode and fastest/shortest as buttons, roads to avoid as a

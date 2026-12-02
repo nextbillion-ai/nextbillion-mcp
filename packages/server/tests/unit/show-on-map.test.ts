@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { uiSupport } from '../../src/core/server.js';
 import { showAddress } from '../../src/tools/maps/show-address.js';
 import { ROUTE_OPTIONS, showDirections } from '../../src/tools/maps/show-directions.js';
+import { ISOCHRONE_OPTIONS, showIsochrone } from '../../src/tools/maps/show-isochrone.js';
 import { showLocation } from '../../src/tools/maps/show-location.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 
@@ -354,5 +355,84 @@ describe('show_directions', () => {
   it('caps the waypoints the map can show', () => {
     const many = Array.from({ length: 26 }, () => ({ latitude: 1, longitude: 2 }));
     expect(showDirections.inputSchema.safeParse({ ...ARGS, waypoints: many }).success).toBe(false);
+  });
+});
+
+describe('show_isochrone', () => {
+  const ring = (r: number): number[][] => [
+    [103.85 - r, 1.28 - r],
+    [103.85 + r, 1.28 - r],
+    [103.85 + r, 1.28 + r],
+    [103.85 - r, 1.28 + r],
+    [103.85 - r, 1.28 - r],
+  ];
+  const RESPONSE = {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { contour: 20, metric: 'time' },
+        geometry: { type: 'Polygon', coordinates: [ring(0.1)] },
+      },
+      {
+        type: 'Feature',
+        properties: { contour: 10, metric: 'time' },
+        geometry: { type: 'Polygon', coordinates: [ring(0.05)] },
+      },
+    ],
+  };
+  const ORIGIN = { latitude: 1.28, longitude: 103.85 };
+
+  it('asks for polygons, defaults to 10/20/30 minutes and reports each area', async () => {
+    const { nb, requests } = fakeNbClient({ responses: [{ body: RESPONSE }] });
+    const result = await showIsochrone.run({ origin: ORIGIN }, nb, {
+      ui: 'yes',
+      issueMapSession: () => SESSION,
+    });
+    const url = requests[0]!.url;
+    expect(url.pathname).toBe('/isochrone/json');
+    expect(url.searchParams.get('coordinates')).toBe('1.28,103.85');
+    expect(url.searchParams.get('contours_minutes')).toBe('10,20,30');
+    expect(url.searchParams.get('polygons')).toBe('true');
+    const structured = result.structuredContent as {
+      request: unknown;
+      contours: Array<{ contour: number; area_km2: number }>;
+    };
+    expect(structured.request).toEqual({ origin: ORIGIN, contours_minutes: [10, 20, 30] });
+    // Sorted from the smallest; a 0.1° square near the equator is about 11.1 km wide.
+    expect(structured.contours.map((c) => c.contour)).toEqual([10, 20]);
+    expect(structured.contours[1]!.area_km2).toBeGreaterThan(480);
+    expect(structured.contours[1]!.area_km2).toBeLessThan(500);
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('Reachable areas (car) from (1.28, 103.85):');
+    expect(text).toMatch(/- within 10 min: [\d.]+ km²/);
+    expect(text).toContain('The user sees these areas on an interactive map.');
+    expect(result._meta).toEqual({
+      'ai.nextbillion/mapSession': SESSION,
+      'ai.nextbillion/isochroneOptions': ISOCHRONE_OPTIONS,
+    });
+  });
+
+  it('measures by distance when asked and rejects both measures at once', async () => {
+    const { nb, requests } = fakeNbClient({ responses: [{ body: { features: [] } }] });
+    const result = await showIsochrone.run(
+      { origin: ORIGIN, contours_meters: [2000, 5000], mode: 'walk' },
+      nb,
+      { ui: 'no', issueMapSession: () => SESSION },
+    );
+    expect(requests[0]!.url.searchParams.get('contours_meters')).toBe('2000,5000');
+    expect(requests[0]!.url.searchParams.get('contours_minutes')).toBeNull();
+    expect((result.content[0] as { text: string }).text).toContain('No reachable area found');
+    expect(result._meta).toBeUndefined();
+    await expect(
+      showIsochrone.run({ origin: ORIGIN, contours_minutes: [5], contours_meters: [1000] }, nb),
+    ).rejects.toThrow('not both');
+  });
+
+  it('offers presets within the isochrone limits', () => {
+    expect(ISOCHRONE_OPTIONS.modes).toEqual(['car', 'truck', 'motorcycle', 'bike', 'walk']);
+    expect(Math.max(...ISOCHRONE_OPTIONS.presets.contours_minutes)).toBeLessThanOrEqual(40);
+    expect(Math.max(...ISOCHRONE_OPTIONS.presets.contours_meters)).toBeLessThanOrEqual(60000);
+    expect(ISOCHRONE_OPTIONS.maxContours).toBe(4);
   });
 });
