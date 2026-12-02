@@ -89,9 +89,10 @@ export function mapResult(
     places,
   });
   // The map session goes in _meta: hosts hand it to the view but keep it out of the model's
-  // context. Issued only to hosts that declared MCP Apps on this request (2026-07-28); a
-  // 2025-era host's view lists the matches without a map.
-  if (places.length > 0 && ui === 'yes' && context?.issueMapSession) {
+  // context. Withheld only from hosts that declared their capabilities without MCP Apps. A
+  // 2025-era request carries no capabilities ('unknown'), yet such hosts do render views
+  // (the Codex desktop app does), and a host that renders nothing just ignores the session.
+  if (places.length > 0 && ui !== 'no' && context?.issueMapSession) {
     result._meta = { [MAP_SESSION_META_KEY]: context.issueMapSession() };
   }
   return result;

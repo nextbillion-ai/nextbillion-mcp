@@ -89,7 +89,7 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
   const nb = sdk();
   const mapAvailable = nb !== undefined && session !== undefined;
   if (!mapAvailable) {
-    // Without a map session (a host that did not declare MCP Apps on the request) the view
+    // Without a map session (a host that declared it renders no views) the view
     // just lists the matches.
     mapEl.style.display = 'none';
     if (session !== undefined) showStatus('The NextBillion.ai map could not be loaded.');

@@ -197,7 +197,7 @@ describe('location map (MCP Apps)', () => {
     expect(result._meta?.[MAP_SESSION_META_KEY]).toBeUndefined();
   });
 
-  it('treats a 2025-era host as one without views: matches as text, no map session', async () => {
+  it('gives a 2025-era host a map session but does not tell the model it sees a map', async () => {
     const { app } = makeApp();
     open.push(app);
     const client = await connect(app, true, 'legacy');
@@ -206,7 +206,9 @@ describe('location map (MCP Apps)', () => {
     const text = (result.content as Array<{ text: string }>)[0]!.text;
     expect(text).toContain('Top match: 1 Raffles Place');
     expect(text).not.toContain('interactive map');
-    expect(result._meta?.[MAP_SESSION_META_KEY]).toBeUndefined();
+    const session = result._meta?.[MAP_SESSION_META_KEY] as MapSession;
+    expect(session.styleUrl).toBe('https://mcp.test/map-proxy/maps/streets/style.json');
+    expect(JSON.stringify(result)).not.toContain(KEY);
   });
 
   it('proxies map data with the real key and points follow-up URLs back at itself', async () => {

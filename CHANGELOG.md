@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1 — 2026-12-02
+
+- The interactive map now also appears in hosts that speak a 2025 protocol revision but do
+  render MCP Apps views (seen in the Codex desktop app, which showed the view with the list
+  and no map). Such requests carry no capabilities, so the server cannot tell; it now hands
+  the view a map session anyway and still does not tell the model that the user sees a map.
+  Only hosts that declare capabilities without MCP Apps get no map session. Hosts that render
+  no views never open the view, so the session goes unused.
+
 ## 0.6.0 — 2026-12-02
 
 - Two new tools (29 tools), sharing one interactive map view: `show_address` geocodes an

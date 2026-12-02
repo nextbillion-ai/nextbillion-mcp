@@ -54,16 +54,26 @@ describe('show_address', () => {
     expect(result._meta).toBeUndefined();
   });
 
-  it('gives no map session to hosts that did not declare MCP Apps', async () => {
+  it('withholds the map session only from hosts that declared no MCP Apps', async () => {
     const { nb } = fakeNbClient({
-      responses: [{ body: { items: [{ title: 'A', position: { lat: 1, lng: 2 } }] } }],
+      responses: [
+        { body: { items: [{ title: 'A', position: { lat: 1, lng: 2 } }] } },
+        { body: { items: [{ title: 'A', position: { lat: 1, lng: 2 } }] } },
+      ],
     });
-    for (const ui of ['no', 'unknown'] as const) {
-      const result = await showAddress.run({ address: 'A' }, nb, {
-        ui,
-        issueMapSession: () => SESSION,
-      });
-      expect(result._meta).toBeUndefined();
+    const declaredNo = await showAddress.run({ address: 'A' }, nb, {
+      ui: 'no',
+      issueMapSession: () => SESSION,
+    });
+    expect(declaredNo._meta).toBeUndefined();
+    // A 2025-era request ('unknown'): the session goes to the view, but the model is not
+    // told that the user sees a map.
+    const unknown = await showAddress.run({ address: 'A' }, nb, {
+      ui: 'unknown',
+      issueMapSession: () => SESSION,
+    });
+    expect(unknown._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
+    for (const result of [declaredNo, unknown]) {
       expect((result.content[0] as { text: string }).text).not.toContain('map');
     }
   });
