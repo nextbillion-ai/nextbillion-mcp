@@ -4,6 +4,8 @@
  * theme.
  */
 
+import type { App, McpUiHostContext } from '@modelcontextprotocol/ext-apps';
+
 export const MAP_SESSION_META_KEY = 'ai.nextbillion/mapSession';
 
 export type Theme = 'light' | 'dark';
@@ -37,6 +39,7 @@ export interface NbMapInstance {
   fitBounds(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): void;
   flyTo(options: Record<string, unknown>): void;
   remove(): void;
+  resize(): void;
   getStyle(): { layers?: Array<{ id: string; type: string }> } | undefined;
   getSource(id: string): { setData(data: unknown): void } | undefined;
   addSource(id: string, source: Record<string, unknown>): void;
@@ -54,6 +57,7 @@ export interface NbMarker {
   getPopup(): NbPopup | undefined;
   getElement(): HTMLElement;
   remove(): void;
+  resize(): void;
 }
 export interface NbPopup {
   setText(text: string): NbPopup;
@@ -167,4 +171,29 @@ export function followTheme(
       if (hostTheme) apply(hostTheme);
     },
   };
+}
+
+/**
+ * Lets the map fill the host's container when the host shows the view enlarged
+ * (displayMode "fullscreen"): sets `data-display` and `--nb-full-height` on <html> for the
+ * page CSS, then calls `resize` so the map redraws at its new size. Chains onto any
+ * hostcontextchanged handler already set (followTheme), so call it after that.
+ */
+export function followDisplay(app: App, resize: () => void): { connected(): void } {
+  const apply = (context: McpUiHostContext | undefined): void => {
+    const root = document.documentElement;
+    const full = context?.displayMode === 'fullscreen';
+    const dims = context?.containerDimensions;
+    const height = dims && 'height' in dims ? dims.height : undefined;
+    root.dataset.display = full ? 'fullscreen' : 'inline';
+    if (full) root.style.setProperty('--nb-full-height', height ? `${height}px` : '100vh');
+    else root.style.removeProperty('--nb-full-height');
+    resize();
+  };
+  const previous = app.onhostcontextchanged;
+  app.onhostcontextchanged = (context) => {
+    previous?.(context);
+    if ('displayMode' in context || 'containerDimensions' in context) apply(app.getHostContext());
+  };
+  return { connected: () => apply(app.getHostContext()) };
 }

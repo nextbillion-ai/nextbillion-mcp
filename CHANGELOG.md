@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Maps fill the host's container when the host shows the view enlarged (MCP Apps display
+  mode `fullscreen`, e.g. Codex's enlarge button): the map takes all the height the text
+  below does not need, and the list scrolls if it is long. The map had a fixed 420 px height,
+  so an enlarged view was wide and flat. Shrinking back restores the normal size; both
+  directions re-frame the places or route. Applies to the location map and the route map.
+
 ## 0.7.1 — 2026-12-03
 
 - Clicking a place in the list under a map now always opens its popup (and closes the

@@ -7,6 +7,7 @@
 import { App, applyDocumentTheme } from '@modelcontextprotocol/ext-apps';
 import {
   NB_COLORS,
+  followDisplay,
   followTheme,
   showOnlyPopup,
   popupOffsets,
@@ -264,8 +265,14 @@ function drawMap(
   }
   // Fires for the first style and again after every theme switch (setStyle drops layers).
   map.on('style.load', () => drawRoute());
-  map.on('load', () => {
-    const fit: number[][] = line.length > 1 ? line : points.map((p) => [p.longitude, p.latitude]);
+  refit = () => {
+    // After a drag the route and markers have moved: frame what is drawn now.
+    const drawn = current?.line ?? line;
+    const fit: number[][] =
+      drawn.length > 1
+        ? drawn
+        : (current?.markers ?? []).map((m) => [m.getLngLat().lng, m.getLngLat().lat]);
+    if (fit.length === 0) return;
     const lngs = fit.map((c) => c[0]!);
     const lats = fit.map((c) => c[1]!);
     map.fitBounds(
@@ -275,7 +282,8 @@ function drawMap(
       ],
       { padding: 50, maxZoom: 15, duration: 0 },
     );
-  });
+  };
+  map.on('load', () => refit?.());
   map.on('error', () => {
     if (current && Date.now() / 1000 >= current.session.expiresAt) {
       showStatus('This map has expired. Ask again to see it.');
@@ -484,6 +492,13 @@ function isRouteResult(value: unknown): value is RouteResult {
 
 const app = new App({ name: 'NextBillion.ai route map', version: '1.0.0' });
 const theming = followTheme(app, setTheme);
+/** Re-frames the current route; called after the host enlarges or shrinks the view. */
+let refit: (() => void) | undefined;
+const display = followDisplay(app, () => {
+  if (!current) return;
+  current.map.resize();
+  refit?.();
+});
 
 app.ontoolresult = (result) => {
   if (result.isError || !isRouteResult(result.structuredContent)) {
@@ -507,4 +522,7 @@ app.onteardown = async () => {
 
 app.onerror = (error) => console.error(error);
 
-void app.connect().then(() => theming.connected());
+void app.connect().then(() => {
+  theming.connected();
+  display.connected();
+});
