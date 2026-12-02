@@ -1,0 +1,196 @@
+import * as z from 'zod/v4';
+import { MAP_SESSION_META_KEY } from '../../apps/location-map.js';
+import { ROUTE_MAP_URI } from '../../apps/route-map.js';
+import { AVOID_VALUES } from '../routing/directions.js';
+import { CoordinateSchema, toLatLng, toLatLngList, type Coordinate } from '../shared/geo.js';
+import { READ_ONLY, textResult, type NbTool } from '../types.js';
+
+/** Waypoints the map can show and the user can drag; directions itself accepts 200. */
+const MAX_WAYPOINTS = 25;
+
+const Schema = z.strictObject({
+  origin: CoordinateSchema.describe('Route start (a routable land location)'),
+  destination: CoordinateSchema.describe('Route end (a routable land location)'),
+  waypoints: z
+    .array(CoordinateSchema)
+    .max(MAX_WAYPOINTS)
+    .optional()
+    .describe(`Intermediate stops visited in order (max ${MAX_WAYPOINTS})`),
+  mode: z
+    .enum(['car', 'truck', 'motorcycle', 'bike', 'walk'])
+    .optional()
+    .describe('Travel mode (default car)'),
+  route_type: z
+    .enum(['fastest', 'shortest'])
+    .optional()
+    .describe('Optimization objective (default fastest)'),
+  avoid: z
+    .array(z.enum(AVOID_VALUES))
+    .optional()
+    .describe('Road features to avoid when alternatives exist'),
+  departure_time: z
+    .number()
+    .int()
+    .optional()
+    .describe('Departure as a UNIX timestamp in seconds, for typical-traffic routing'),
+});
+
+type Args = z.output<typeof Schema>;
+
+interface Leg {
+  distance_m: number;
+  duration_s: number;
+}
+
+/** A stretch of the route geometry (vertex indices) that breaks a road restriction. */
+interface RestrictedSegment {
+  offset: number;
+  length: number;
+}
+
+/**
+ * What the route breaks: restrictions Directions relaxed to find it (honor_restrictions
+ * defaults to false, e.g. a truck stop behind a weight limit) and leg warnings.
+ */
+function routeWarnings(route: Record<string, unknown> | undefined): {
+  warnings: string[];
+  segments: RestrictedSegment[];
+} {
+  const warnings: string[] = [];
+  const segments: RestrictedSegment[] = [];
+  const violations = Array.isArray(route?.restriction_violations)
+    ? route.restriction_violations
+    : [];
+  for (const raw of violations) {
+    const v = raw as Record<string, unknown>;
+    const type = typeof v.type === 'string' ? v.type.replace(/_/g, ' ') : 'road restriction';
+    const names = Array.isArray(v.names) ? v.names.filter((n) => typeof n === 'string') : [];
+    const values =
+      typeof v.limit === 'number' && typeof v.vehicle_value === 'number'
+        ? ` (limit ${v.limit}, vehicle ${v.vehicle_value})`
+        : '';
+    warnings.push(
+      `Breaks a ${type} restriction${values}${names.length ? ` on ${names.join(', ')}` : ''}`,
+    );
+    if (typeof v.offset === 'number' && typeof v.length === 'number') {
+      segments.push({ offset: v.offset, length: v.length });
+    }
+  }
+  const legs = Array.isArray(route?.legs) ? route.legs : [];
+  legs.forEach((raw, index) => {
+    const legWarnings = (raw as { warnings?: unknown }).warnings;
+    for (const w of Array.isArray(legWarnings) ? legWarnings : []) {
+      const title = (w as { title?: unknown }).title;
+      if (typeof title === 'string' && title) {
+        warnings.push(legs.length > 1 ? `Leg ${index + 1}: ${title}` : title);
+      }
+    }
+  });
+  return { warnings, segments };
+}
+
+function km(meters: number): string {
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+function minutes(seconds: number): string {
+  return `~${Math.round(seconds / 60)} min`;
+}
+
+function point(c: Coordinate): string {
+  return `(${c.latitude}, ${c.longitude})`;
+}
+
+export const showDirections: NbTool<typeof Schema> = {
+  name: 'show_directions',
+  title: 'Show Directions on Map',
+  description:
+    'Calculate a route and show it to the user on an interactive NextBillion.ai map: the ' +
+    'route line with its start, end and intermediate stops. The user can drag any of these ' +
+    'points; the route is then recalculated and redrawn, and the new route is reported back. ' +
+    'Use when the user wants to see or adjust a route. Returns the total and per-leg distance ' +
+    'and duration as text in every host. For route data without a map (alternatives, truck ' +
+    'options, turn-by-turn steps, up to 200 waypoints) use directions; for a static image ' +
+    'use static_route_map. Parameters: origin, destination {latitude, longitude} (required); ' +
+    `optional waypoints (max ${MAX_WAYPOINTS}), mode (car | truck | motorcycle | bike | walk), ` +
+    'route_type (fastest | shortest), avoid, departure_time. Example: {"origin": {"latitude": ' +
+    '1.2847, "longitude": 103.8514}, "destination": {"latitude": 1.3644, "longitude": ' +
+    '103.9915}, "waypoints": [{"latitude": 1.3008, "longitude": 103.8559}]}',
+  inputSchema: Schema,
+  annotations: READ_ONLY,
+  docs: ['routing/directions-api/directions-api'],
+  uiResourceUri: ROUTE_MAP_URI,
+  async run(args: Args, nb, context) {
+    const waypoints = args.waypoints ?? [];
+    const response = await nb.postJson<{ routes?: Array<Record<string, unknown>> }>(
+      '/directions/json',
+      { option: 'flexible' },
+      {
+        origin: toLatLng(args.origin),
+        destination: toLatLng(args.destination),
+        waypoints: waypoints.length ? toLatLngList(waypoints) : undefined,
+        mode: args.mode,
+        route_type: args.route_type,
+        avoid: args.avoid?.length ? args.avoid.join('|') : undefined,
+        departure_time: args.departure_time,
+        geometry: 'polyline',
+      },
+    );
+    const route = response.routes?.[0];
+    const distance = typeof route?.distance === 'number' ? route.distance : undefined;
+    const duration = typeof route?.duration === 'number' ? route.duration : undefined;
+    const geometry = typeof route?.geometry === 'string' ? route.geometry : undefined;
+    const legs: Leg[] = [];
+    for (const raw of Array.isArray(route?.legs) ? route.legs : []) {
+      const leg = raw as { distance?: { value?: unknown }; duration?: { value?: unknown } };
+      const d = leg.distance?.value ?? (raw as { distance?: unknown }).distance;
+      const t = leg.duration?.value ?? (raw as { duration?: unknown }).duration;
+      if (typeof d === 'number' && typeof t === 'number')
+        legs.push({ distance_m: d, duration_s: t });
+    }
+
+    const { warnings, segments } = routeWarnings(route);
+    const mode = args.mode ?? 'car';
+    const lines: string[] = [];
+    if (distance !== undefined && duration !== undefined && geometry) {
+      lines.push(`Route (${mode}): ${km(distance)}, ${minutes(duration)}`);
+    } else {
+      lines.push('No route found between these points.');
+    }
+    lines.push(`Start: ${point(args.origin)}`);
+    waypoints.forEach((w, i) => lines.push(`Stop ${i + 1}: ${point(w)}`));
+    lines.push(`End: ${point(args.destination)}`);
+    if (legs.length > 1) {
+      lines.push(
+        'Legs: ' +
+          legs.map((l, i) => `${i + 1}) ${km(l.distance_m)}, ${minutes(l.duration_s)}`).join('; '),
+      );
+    }
+    if (warnings.length > 0) {
+      lines.push('Warnings:', ...warnings.map((w) => `- ${w}`));
+    }
+    const ui = context?.ui ?? 'unknown';
+    // Whether the user can drag the points depends on the host letting the view call tools,
+    // which only the view knows: it tells the model itself when dragging is available.
+    if (geometry && ui === 'yes') {
+      lines.push('The user sees this route on an interactive map.');
+    }
+
+    const result = textResult(lines.join('\n'), {
+      // The request as the view re-sends it after a drag (with the moved points).
+      request: args,
+      ...(distance !== undefined ? { distance_m: distance } : {}),
+      ...(duration !== undefined ? { duration_s: duration } : {}),
+      legs,
+      ...(geometry ? { geometry, geometry_format: 'polyline' } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
+      ...(segments.length > 0 ? { restricted_segments: segments } : {}),
+    });
+    // As in map-view.ts: the map session goes in _meta (to the view, not the model), withheld
+    // only from hosts that declared capabilities without MCP Apps.
+    if (ui !== 'no' && context?.issueMapSession) {
+      result._meta = { [MAP_SESSION_META_KEY]: context.issueMapSession() };
+    }
+    return result;
+  },
+};

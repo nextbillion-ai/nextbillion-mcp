@@ -11,6 +11,7 @@ import {
   locationMapHtml,
   locationMapUiMeta,
 } from '../apps/location-map.js';
+import { ROUTE_MAP_URI, routeMapHtml } from '../apps/route-map.js';
 import { logError } from '../log.js';
 import { SERVER_INSTRUCTIONS } from '../tools/docs/descriptions.js';
 
@@ -109,27 +110,46 @@ export function buildServer(
   }
 
   const viewMeta = origin ? locationMapUiMeta(origin) : undefined;
-  server.registerResource(
-    'location_map',
-    LOCATION_MAP_URI,
+  const views = [
     {
+      name: 'location_map',
+      uri: LOCATION_MAP_URI,
       title: 'Location map',
       description:
         'Interactive NextBillion.ai map showing the results of show_address and show_location',
-      mimeType: MCP_APP_MIME_TYPE,
-      ...(viewMeta ? { _meta: { ui: viewMeta } } : {}),
+      html: locationMapHtml,
     },
-    (uri) => ({
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: MCP_APP_MIME_TYPE,
-          text: locationMapHtml(),
-          ...(viewMeta ? { _meta: { ui: viewMeta } } : {}),
-        },
-      ],
-    }),
-  );
+    {
+      name: 'route_map',
+      uri: ROUTE_MAP_URI,
+      title: 'Route map',
+      description:
+        'Interactive NextBillion.ai map showing the route of show_directions; its points can be dragged',
+      html: routeMapHtml,
+    },
+  ];
+  for (const view of views) {
+    server.registerResource(
+      view.name,
+      view.uri,
+      {
+        title: view.title,
+        description: view.description,
+        mimeType: MCP_APP_MIME_TYPE,
+        ...(viewMeta ? { _meta: { ui: viewMeta } } : {}),
+      },
+      (uri) => ({
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: MCP_APP_MIME_TYPE,
+            text: view.html(),
+            ...(viewMeta ? { _meta: { ui: viewMeta } } : {}),
+          },
+        ],
+      }),
+    );
+  }
   return server;
 }
 

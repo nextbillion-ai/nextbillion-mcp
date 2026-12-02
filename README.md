@@ -46,6 +46,7 @@ Full snippets: [`distributions/manual/README.md`](distributions/manual/README.md
 | `postcode_lookup`           | Geocode Postcode                                             |
 | `search_along_route`        | Search Along Route                                           |
 | `show_address`              | Geocode + interactive map in hosts with MCP Apps (see below) |
+| `show_directions`           | Directions + interactive route map (see below)               |
 | `show_location`             | Reverse geocode + interactive map (see below)                |
 | `static_map_image`          | Static Images                                                |
 | `static_route_map`          | Static Images (route/path overlay)                           |
@@ -67,8 +68,11 @@ Full snippets: [`distributions/manual/README.md`](distributions/manual/README.md
 [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) views (Claude web and
 desktop, ChatGPT, the Codex desktop app), show it as a marker on an interactive map drawn with
 the NextBillion.ai Web SDK. The user can drag the marker: the view looks up the new spot's
-address by calling `show_location` and tells the model about the new position. Hosts without views (Claude Code, Codex CLI) get the
-same matches as text. The view never sees the caller's API key: the tool hands it a one-hour
+address by calling `show_location` and tells the model about the new position.
+`show_directions` draws a route with its start, stops and end on the same kind of map; the user
+can drag any of these points, and the view recalculates the route by calling `show_directions`
+again, redraws it and tells the model about the new route. The map follows the host's light or
+dark theme. Hosts without views (Claude Code, Codex CLI) get the same results as text. The view never sees the caller's API key: the tool hands it a one-hour
 map session, and the map loads its style and tiles through the server's `/map-proxy/`, which
 swaps the session for the key.
 

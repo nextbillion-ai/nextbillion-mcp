@@ -5,87 +5,32 @@
  * postMessage protocol and draws the places from the tool result.
  */
 import { App, applyDocumentTheme } from '@modelcontextprotocol/ext-apps';
+import {
+  NB_COLORS,
+  followTheme,
+  popupOffsets,
+  recolorPin,
+  sdk,
+  sessionOf,
+  styleFor,
+  toCoordinate,
+  type MapSession,
+  type NbMapInstance,
+  type NbMarker,
+  type NbPopup,
+  type NbSdk,
+  type Theme,
+} from '../shared/map-common.js';
 
-const MAP_SESSION_META_KEY = 'ai.nextbillion/mapSession';
-
-type Theme = 'light' | 'dark';
-
-/**
- * Pin colours: the NextBillion.ai logo's blue (top match) and purple (other matches), a
- * little lighter on the dark map so they stand out.
- */
-const PIN_COLORS: Record<Theme, { top: string; other: string }> = {
-  light: { top: '#0063B3', other: '#8E5CAC' },
-  dark: { top: '#2F8FE0', other: '#A57CC4' },
-};
-/** Size of the SDK's default pin at scale 1 (anchored at its tip), and the pin-popup gap. */
-const PIN_HEIGHT = 41;
-const PIN_HALF_WIDTH = 13.5;
-const POPUP_GAP = 6;
-
-/**
- * Popup offset per anchor (the side of the popup that points at the pin): above the pin it
- * clears the whole pin plus a gap; beside or below it only needs to clear the pin's width,
- * so a popup placed beside the pin in a narrow map keeps its room.
- */
-function popupOffsets(scale: number): Record<string, [number, number]> {
-  const above = -(PIN_HEIGHT * scale + POPUP_GAP);
-  const side = PIN_HALF_WIDTH * scale + POPUP_GAP;
-  const middle = -(PIN_HEIGHT * scale) / 2;
-  return {
-    top: [0, POPUP_GAP],
-    'top-left': [0, POPUP_GAP],
-    'top-right': [0, POPUP_GAP],
-    bottom: [0, above],
-    'bottom-left': [side, above],
-    'bottom-right': [-side, above],
-    left: [side, middle],
-    right: [-side, middle],
-  };
+/** Pin colours: logo blue for the top match, logo purple for the other matches. */
+function pinColors(theme: Theme): { top: string; other: string } {
+  return { top: NB_COLORS[theme].blue, other: NB_COLORS[theme].purple };
 }
 
 interface MappedPlace {
   label: string;
   latitude: number;
   longitude: number;
-}
-
-interface MapSession {
-  token: string;
-  styleUrl: string;
-  /** NextBillion.ai's dark map style (absent from sessions of servers before 0.6.3). */
-  darkStyleUrl?: string;
-  expiresAt: number;
-}
-
-/** The parts of the Web SDK (a MapLibre wrapper) this view uses. */
-interface NbSdk {
-  setApiKey(key: string): void;
-  maps: {
-    Map: new (options: Record<string, unknown>) => { map: NbMapInstance };
-    Marker: new (options?: Record<string, unknown>) => NbMarker;
-    Popup: new (options?: Record<string, unknown>) => NbPopup;
-  };
-}
-interface NbMapInstance {
-  on(event: string, cb: (e?: unknown) => void): void;
-  setStyle(style: string, options?: { diff?: boolean }): void;
-  fitBounds(bounds: [[number, number], [number, number]], options?: Record<string, unknown>): void;
-  flyTo(options: Record<string, unknown>): void;
-  remove(): void;
-}
-interface NbMarker {
-  setLngLat(lngLat: { lat: number; lng: number }): NbMarker;
-  getLngLat(): { lat: number; lng: number };
-  on(event: string, cb: () => void): NbMarker;
-  setPopup(popup: NbPopup): NbMarker;
-  addTo(map: NbMapInstance): NbMarker;
-  togglePopup(): NbMarker;
-  getElement(): HTMLElement;
-  remove(): void;
-}
-interface NbPopup {
-  setText(text: string): NbPopup;
 }
 
 const mapEl = document.getElementById('map') as HTMLDivElement;
@@ -111,10 +56,6 @@ let dragSeq = 0;
 function showStatus(text: string): void {
   statusEl.textContent = text;
   statusEl.classList.add('visible');
-}
-
-function sdk(): NbSdk | undefined {
-  return (window as unknown as { nextbillion?: NbSdk }).nextbillion;
 }
 
 function listLabel(place: MappedPlace): string {
@@ -193,7 +134,7 @@ function addMarkers(
   places: MappedPlace[],
 ): void {
   const popups: NbPopup[] = [];
-  const colors = PIN_COLORS[theme];
+  const colors = pinColors(theme);
   const markers = places.map((place, index) => {
     const top = index === 0;
     const scale = top ? 1 : 0.8;
@@ -233,36 +174,23 @@ function addMarkers(
   });
 }
 
-function styleFor(session: MapSession, which: Theme): string {
-  return which === 'dark' && session.darkStyleUrl ? session.darkStyleUrl : session.styleUrl;
-}
-
 /** Follows the host's (or the system's) light or dark theme: page colours, map style, pins. */
 function setTheme(next: Theme): void {
   theme = next;
   applyDocumentTheme(next);
   if (!current || current.theme === next) return;
-  const before = PIN_COLORS[current.theme];
-  const after = PIN_COLORS[next];
+  const before = pinColors(current.theme);
+  const after = pinColors(next);
   if (styleFor(current.session, current.theme) !== styleFor(current.session, next)) {
     // No style diff: a full style load cancels a still-pending one, so a quick switch back
     // cannot be overtaken by the slower earlier response.
     current.map.setStyle(styleFor(current.session, next), { diff: false });
   }
-  // The SDK pin is an SVG whose body is filled with the marker colour.
   current.markers.forEach((marker, index) => {
-    const [from, to] = index === 0 ? [before.top, after.top] : [before.other, after.other];
-    for (const el of marker.getElement().querySelectorAll(`[fill="${from}"]`)) {
-      el.setAttribute('fill', to);
-    }
+    if (index === 0) recolorPin(marker, before.top, after.top);
+    else recolorPin(marker, before.other, after.other);
   });
   current.theme = next;
-}
-
-const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)');
-
-function systemTheme(): Theme {
-  return systemDark?.matches ? 'dark' : 'light';
 }
 
 /**
@@ -271,9 +199,7 @@ function systemTheme(): Theme {
  */
 async function onDragEnd(lngLat: { lat: number; lng: number }): Promise<void> {
   const seq = ++dragSeq;
-  const latitude = Number(lngLat.lat.toFixed(6));
-  // A drag across the antimeridian yields longitudes beyond ±180; tools accept [-180, 180].
-  const longitude = Number((((((lngLat.lng + 180) % 360) + 360) % 360) - 180).toFixed(6));
+  const { latitude, longitude } = toCoordinate(lngLat);
   let place: MappedPlace = { label: `${latitude}, ${longitude}`, latitude, longitude };
   updateTop(place, 'Looking up the address…');
 
@@ -287,8 +213,8 @@ async function onDragEnd(lngLat: { lat: number; lng: number }): Promise<void> {
       if (seq !== dragSeq) return;
       const found = (result.structuredContent as { places?: unknown[] } | undefined)?.places?.[0];
       if (!result.isError && isPlace(found)) place = { ...found, latitude, longitude };
-      const session = (result._meta as Record<string, unknown> | undefined)?.[MAP_SESSION_META_KEY];
-      if (isSession(session) && current) {
+      const session = sessionOf(result._meta);
+      if (session && current) {
         sdk()?.setApiKey(session.token);
         current.session = session;
       }
@@ -336,24 +262,9 @@ function isPlace(value: unknown): value is MappedPlace {
   );
 }
 
-function isSession(value: unknown): value is MapSession {
-  const s = value as MapSession;
-  return (
-    typeof s?.token === 'string' &&
-    typeof s.styleUrl === 'string' &&
-    typeof s.expiresAt === 'number'
-  );
-}
-
 const app = new App({ name: 'NextBillion.ai location map', version: '1.0.0' });
 
-setTheme(systemTheme());
-systemDark?.addEventListener('change', () => {
-  if (!app.getHostContext()?.theme) setTheme(systemTheme());
-});
-app.onhostcontextchanged = (context) => {
-  if (context.theme) setTheme(context.theme);
-};
+const theming = followTheme(app, setTheme);
 
 app.ontoolresult = (result) => {
   if (result.isError) {
@@ -363,8 +274,7 @@ app.ontoolresult = (result) => {
   }
   const structured = result.structuredContent as { places?: unknown[] } | undefined;
   const places = (structured?.places ?? []).filter(isPlace);
-  const session = (result._meta as Record<string, unknown> | undefined)?.[MAP_SESSION_META_KEY];
-  render(places, isSession(session) ? session : undefined);
+  render(places, sessionOf(result._meta));
 };
 
 app.ontoolcancelled = () => {
@@ -380,7 +290,4 @@ app.onteardown = async () => {
 
 app.onerror = (error) => console.error(error);
 
-void app.connect().then(() => {
-  const hostTheme = app.getHostContext()?.theme;
-  if (hostTheme) setTheme(hostTheme);
-});
+void app.connect().then(() => theming.connected());
