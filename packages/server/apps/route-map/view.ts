@@ -383,12 +383,18 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
 
   let outcome: RouteResult | undefined;
   let failure = 'The route could not be recalculated.';
+  /** Whether Directions itself said there is no route (HTTP 422), not e.g. a timeout. */
+  let noRoute = false;
   try {
     const result = await app.callServerTool({ name: 'show_directions', arguments: next });
     if (seq !== dragSeq) return;
     const structured = result.structuredContent as RouteResult | undefined;
     if (!result.isError && structured?.request) outcome = structured;
-    else failure = errorReason(result.content) ?? failure;
+    else {
+      const text = errorText(result.content);
+      noRoute = /\(HTTP 422\)/.test(text ?? '');
+      failure = text?.replace(/^NextBillion API error \(HTTP \d+\):\s*/, '').trim() || failure;
+    }
     const session = sessionOf(result._meta);
     if (session && current) {
       sdk()?.setApiKey(session.token);
@@ -413,9 +419,13 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
     // E.g. Directions rejected the point (HTTP 422, not routable). The point stays where the
     // user put it and the reason is shown; the old route no longer goes through the points,
     // so it is removed until a drag yields a route again.
-    summaryEl.textContent = 'No route between these points.';
+    summaryEl.textContent = noRoute
+      ? 'No route between these points.'
+      : 'The route could not be recalculated.';
     showStatus(`⚠ ${failure}`);
-    context = `No route could be calculated: ${failure}`;
+    context = noRoute
+      ? `No route between these points: ${failure}`
+      : `The route could not be recalculated (this does not mean there is no route): ${failure}`;
   }
   if (current) {
     const route = outcome ? routeLine(outcome) : { line: [], restricted: [] };
@@ -441,12 +451,11 @@ async function onDragEnd(index: number, lngLat: { lat: number; lng: number }): P
   }
 }
 
-/** The reason in a failed tool result, without the generic "NextBillion API error" prefix. */
-function errorReason(content: unknown): string | undefined {
-  const text = (content as Array<{ type?: string; text?: string }> | undefined)?.find(
+/** The text of a failed tool result. */
+function errorText(content: unknown): string | undefined {
+  return (content as Array<{ type?: string; text?: string }> | undefined)?.find(
     (c) => c.type === 'text' && c.text,
   )?.text;
-  return text?.replace(/^NextBillion API error \(HTTP \d+\):\s*/, '').trim() || undefined;
 }
 
 /** Tells the model the user can move the points (only when the host lets the view call tools). */
