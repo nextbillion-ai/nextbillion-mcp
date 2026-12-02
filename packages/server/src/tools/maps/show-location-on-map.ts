@@ -134,8 +134,9 @@ function mapResult(
   }
   const result = textResult(summary, { ...(query ? { query } : {}), places });
   // The map session goes in _meta: hosts hand it to the view but keep it out of the model's
-  // context. Not issued when the host said it cannot show views.
-  if (places.length > 0 && ui !== 'no' && context?.issueMapSession) {
+  // context. Issued only to hosts that declared MCP Apps on this request (2026-07-28); a
+  // 2025-era host's view lists the matches without a map.
+  if (places.length > 0 && ui === 'yes' && context?.issueMapSession) {
     result._meta = { [MAP_SESSION_META_KEY]: context.issueMapSession() };
   }
   return result;

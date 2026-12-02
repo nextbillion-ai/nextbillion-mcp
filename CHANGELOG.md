@@ -6,8 +6,9 @@
   hosts that render MCP Apps views (Claude web/desktop, ChatGPT, Codex desktop app), shows the
   top match and up to four alternatives as markers on an interactive NextBillion.ai map
   (Web SDK v2 from its CDN). Hosts without views get the same matches as text, so the tool is
-  useful everywhere. When a request declares its capabilities (2026-07-28 revision) the
-  server knows whether the host renders views and tells the model whether the user sees a map.
+  useful everywhere. The map is given only to hosts that declare MCP Apps on the request
+  itself (2026-07-28 revision); 2025-era requests carry no capabilities and are treated as
+  hosts without views.
 - The server declares the MCP Apps extension (`io.modelcontextprotocol/ui`) and serves the view
   as the resource `ui://nextbillion/location-map-v1.html`.
 - Map data goes through `GET /map-proxy/{maps,tiles}/...`: the tool result carries a one-hour

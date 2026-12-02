@@ -76,12 +76,10 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
   const nb = sdk();
   const mapAvailable = nb !== undefined && session !== undefined;
   if (!mapAvailable) {
+    // Without a map session (a host that did not declare MCP Apps on the request) the view
+    // just lists the matches.
     mapEl.style.display = 'none';
-    showStatus(
-      session === undefined
-        ? 'The map is not available for this result.'
-        : 'The NextBillion.ai map could not be loaded.',
-    );
+    if (session !== undefined) showStatus('The NextBillion.ai map could not be loaded.');
   } else {
     mapEl.style.display = '';
     nb.setApiKey(session.token);

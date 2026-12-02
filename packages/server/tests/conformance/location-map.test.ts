@@ -181,16 +181,16 @@ describe('location map (MCP Apps)', () => {
     expect(result._meta?.[MAP_SESSION_META_KEY]).toBeUndefined();
   });
 
-  it('still issues a map session when a 2025-era host cannot be told apart', async () => {
+  it('treats a 2025-era host as one without views: matches as text, no map session', async () => {
     const { app } = makeApp();
     open.push(app);
     const client = await connect(app, true, 'legacy');
     open.push(client);
     const result = await showMap(client);
     const text = (result.content as Array<{ text: string }>)[0]!.text;
-    // Unknown: the view gets what it needs, but the model is not told a map is visible.
+    expect(text).toContain('Top match: 1 Raffles Place');
     expect(text).not.toContain('interactive map');
-    expect(result._meta?.[MAP_SESSION_META_KEY]).toBeDefined();
+    expect(result._meta?.[MAP_SESSION_META_KEY]).toBeUndefined();
   });
 
   it('proxies map data with the real key and points follow-up URLs back at itself', async () => {
