@@ -5,3 +5,5 @@ dist/
 .env.*
 coverage/
 .DS_Store
+# Bundled MCP Apps views (packages/server/apps/build.mjs)
+packages/server/src/apps/generated/

@@ -1,6 +1,6 @@
 {
   "name": "nextbillion-mcp",
-  "version": "0.5.8",
+  "version": "0.6.0",
   "private": true,
   "description": "The NextBillion.ai MCP server (hosted at https://mcp.nextbillion.io): location APIs as tools for AI agents",
   "license": "Apache-2.0",
@@ -13,16 +13,25 @@
     "url": "https://github.com/nextbillion-ai/nextbillion-mcp.git"
   },
   "scripts": {
+    "build:apps": "node apps/build.mjs",
+    "prebuild": "npm run build:apps",
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --log-level=warning --define:__NBMCP_VERSION__=\\\"$npm_package_version\\\" && node -e \"require('fs').chmodSync('dist/index.js', 0o755)\"",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.scripts.json --noEmit",
+    "pretypecheck": "npm run build:apps",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.scripts.json --noEmit && tsc -p tsconfig.apps.json --noEmit",
+    "pretest": "npm run build:apps",
     "test": "vitest run tests/unit tests/conformance",
+    "pretest:e2e": "npm run build:apps",
     "test:e2e": "vitest run tests/e2e",
+    "predev": "npm run build:apps",
     "dev": "tsx src/index.ts",
+    "predocs:validate": "npm run build:apps",
     "docs:validate": "tsx scripts/docs/validate-mapping.ts",
+    "predocs:build-index": "npm run build:apps",
     "docs:build-index": "tsx scripts/docs/build-index.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.3.1",
+    "@modelcontextprotocol/ext-apps": "^2.1.0",
     "@modelcontextprotocol/server": "^2.3.1",
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",

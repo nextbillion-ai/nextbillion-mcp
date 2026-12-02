@@ -29,35 +29,46 @@ Full snippets: [`distributions/manual/README.md`](distributions/manual/README.md
 
 ## Tools
 
-| Tool                        | NextBillion API                                            |
-| --------------------------- | ---------------------------------------------------------- |
-| `autocomplete`              | Autocomplete (prefix address completion)                   |
-| `autosuggest`               | Autosuggest (typo-tolerant suggestions)                    |
-| `directions`                | Directions (fast + flexible)                               |
-| `distance_matrix`           | Distance Matrix (fast + flexible, synchronous)             |
-| `geocode_batch`             | Batch Geocode (up to 100 queries per call)                 |
-| `geocode_forward`           | Forward Geocode                                            |
-| `geocode_reverse`           | Reverse Geocode                                            |
-| `geocode_structured`        | Structured Geocode                                         |
-| `isochrone`                 | Isochrone                                                  |
-| `place_browse`              | Browse (places by category near a location)                |
-| `place_lookup`              | Place Lookup                                               |
-| `place_search`              | Discover (POI search)                                      |
-| `postcode_lookup`           | Geocode Postcode                                           |
-| `search_along_route`        | Search Along Route                                         |
-| `static_map_image`          | Static Images                                              |
-| `static_route_map`          | Static Images (route/path overlay)                         |
-| `search_documentation`      | Documentation search (index of docs.nextbillion.ai)        |
-| `get_documentation`         | Documentation page by `doc_id`                             |
-| `get_api_parameters`        | Request parameters of a REST endpoint, as records          |
-| `list_documentation_topics` | Documentation categories, APIs and pages                   |
-| `measure`                   | Straight-line distance, line length, area, bearing (local) |
-| `points_in_polygon`         | Geofencing: which points fall inside a polygon (local)     |
-| `polygon_ops`               | Union, intersection, difference of polygons (local)        |
-| `buffer`                    | Zone within a distance of a point, line or polygon (local) |
-| `nearest`                   | Nearest candidates, or nearest position on a line (local)  |
-| `bbox`                      | Bounding box of points, a line or a polygon (local)        |
-| `centroid`                  | Centroid and guaranteed-inside label point (local)         |
+| Tool                        | NextBillion API                                              |
+| --------------------------- | ------------------------------------------------------------ |
+| `autocomplete`              | Autocomplete (prefix address completion)                     |
+| `autosuggest`               | Autosuggest (typo-tolerant suggestions)                      |
+| `directions`                | Directions (fast + flexible)                                 |
+| `distance_matrix`           | Distance Matrix (fast + flexible, synchronous)               |
+| `geocode_batch`             | Batch Geocode (up to 100 queries per call)                   |
+| `geocode_forward`           | Forward Geocode                                              |
+| `geocode_reverse`           | Reverse Geocode                                              |
+| `geocode_structured`        | Structured Geocode                                           |
+| `isochrone`                 | Isochrone                                                    |
+| `place_browse`              | Browse (places by category near a location)                  |
+| `place_lookup`              | Place Lookup                                                 |
+| `place_search`              | Discover (POI search)                                        |
+| `postcode_lookup`           | Geocode Postcode                                             |
+| `search_along_route`        | Search Along Route                                           |
+| `show_location_on_map`      | Geocode + interactive map in hosts with MCP Apps (see below) |
+| `static_map_image`          | Static Images                                                |
+| `static_route_map`          | Static Images (route/path overlay)                           |
+| `search_documentation`      | Documentation search (index of docs.nextbillion.ai)          |
+| `get_documentation`         | Documentation page by `doc_id`                               |
+| `get_api_parameters`        | Request parameters of a REST endpoint, as records            |
+| `list_documentation_topics` | Documentation categories, APIs and pages                     |
+| `measure`                   | Straight-line distance, line length, area, bearing (local)   |
+| `points_in_polygon`         | Geofencing: which points fall inside a polygon (local)       |
+| `polygon_ops`               | Union, intersection, difference of polygons (local)          |
+| `buffer`                    | Zone within a distance of a point, line or polygon (local)   |
+| `nearest`                   | Nearest candidates, or nearest position on a line (local)    |
+| `bbox`                      | Bounding box of points, a line or a polygon (local)          |
+| `centroid`                  | Centroid and guaranteed-inside label point (local)           |
+
+### Interactive map (MCP Apps)
+
+`show_location_on_map` locates an address, place or coordinate and, in hosts that render
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) views (Claude web and
+desktop, ChatGPT, the Codex desktop app), shows the matches as markers on an interactive map
+drawn with the NextBillion.ai Web SDK. Hosts without views (Claude Code, Codex CLI) get the
+same matches as text. The view never sees the caller's API key: the tool hands it a one-hour
+map session, and the map loads its style and tiles through the server's `/map-proxy/`, which
+swaps the session for the key.
 
 Tool inputs always use explicit `{latitude, longitude}` objects; the server handles the
 underlying API's coordinate-order conventions internally.

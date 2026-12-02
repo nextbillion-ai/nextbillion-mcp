@@ -1,5 +1,6 @@
 import type * as z from 'zod/v4';
 import type { NbClient } from '../nbclient/client.js';
+import type { MapSession } from '../http/map-proxy.js';
 
 /** Subset of the MCP CallToolResult shape produced by our tools. */
 export interface ToolResult {
@@ -36,7 +37,25 @@ export interface NbTool<Schema extends z.ZodType = z.ZodType> {
    * to declare at least one existing page.
    */
   docs?: readonly string[];
-  run(args: z.output<Schema>, nb: NbClient): Promise<ToolResult>;
+  /**
+   * MCP Apps: the `ui://` resource the host renders for this tool's results (an interactive
+   * view). Hosts without MCP Apps ignore it; the tool must stay fully useful as text.
+   */
+  uiResourceUri?: string;
+  run(args: z.output<Schema>, nb: NbClient, context?: ToolContext): Promise<ToolResult>;
+}
+
+/** Per-call facts the server knows beyond the arguments. */
+export interface ToolContext {
+  /**
+   * Whether the calling host renders MCP Apps views: `yes`/`no` when the request declared
+   * its capabilities (2026-07-28 requests carry them every time), `unknown` otherwise
+   * (2025-era clients declare them once at initialisation, which this stateless server
+   * does not remember).
+   */
+  ui: 'yes' | 'no' | 'unknown';
+  /** Issues a map session for the caller's key; absent when the server cannot proxy maps. */
+  issueMapSession?: () => MapSession;
 }
 
 /** All NextBillion Phase 1 APIs are read-only queries against an open dataset. */

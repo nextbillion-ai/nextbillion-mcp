@@ -2,7 +2,15 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { NbApiError } from '../nbclient/errors.js';
 import type { NbClient } from '../nbclient/client.js';
 import { ALL_TOOLS } from '../tools/index.js';
-import { ToolInputError, type ToolResult } from '../tools/types.js';
+import { ToolInputError, type ToolContext, type ToolResult } from '../tools/types.js';
+import type { MapSessionIssuer } from '../http/map-proxy.js';
+import {
+  LOCATION_MAP_URI,
+  MCP_APP_MIME_TYPE,
+  UI_EXTENSION_ID,
+  locationMapHtml,
+  locationMapUiMeta,
+} from '../apps/location-map.js';
 import { logError } from '../log.js';
 import { SERVER_INSTRUCTIONS } from '../tools/docs/descriptions.js';
 
@@ -21,7 +29,19 @@ export const WEBSITE_URL = 'https://nextbillion.ai';
  * features are intentionally not implemented. The tool list is static, so
  * tools/list advertises a 24h public cache hint.
  */
-export function buildServer(nb: NbClient, version: string, origin?: string): McpServer {
+export interface BuildServerOptions {
+  /** Issues map sessions for the interactive map; without it the map view shows no map. */
+  mapSessions?: MapSessionIssuer;
+  /** The caller's API key, for map sessions. */
+  apiKey?: string;
+}
+
+export function buildServer(
+  nb: NbClient,
+  version: string,
+  origin?: string,
+  options: BuildServerOptions = {},
+): McpServer {
   const icons = origin
     ? [
         { src: `${origin}/icon.png`, mimeType: 'image/png', sizes: ['192x192'] },
@@ -35,13 +55,23 @@ export function buildServer(nb: NbClient, version: string, origin?: string): Mcp
   const server = new McpServer(
     { name: SERVER_NAME, title: SERVER_TITLE, version, websiteUrl: WEBSITE_URL, icons },
     {
-      capabilities: { tools: {} },
+      // MCP Apps (interactive views) is an extension: declared here, used only by hosts
+      // that declare it too. Hosts without it ignore the ui:// resource and tool _meta.
+      capabilities: {
+        tools: {},
+        resources: {},
+        extensions: { [UI_EXTENSION_ID]: { mimeTypes: [MCP_APP_MIME_TYPE] } },
+      },
       instructions: SERVER_INSTRUCTIONS,
       cacheHints: {
         'tools/list': { ttlMs: 86_400_000, cacheScope: 'public' },
+        'resources/list': { ttlMs: 86_400_000, cacheScope: 'public' },
       },
     },
   );
+
+  const { mapSessions, apiKey } = options;
+  const issueMapSession = mapSessions && apiKey ? () => mapSessions.issue(apiKey) : undefined;
 
   for (const tool of ALL_TOOLS) {
     server.registerTool(
@@ -53,17 +83,72 @@ export function buildServer(nb: NbClient, version: string, origin?: string): Mcp
         // The human-readable name is advertised both as the tool's top-level `title` and as
         // `annotations.title`: the Anthropic connector directory checker reads the latter.
         annotations: { title: tool.title, ...tool.annotations },
+        // MCP Apps: the view the host renders with this tool's results. The flat key is the
+        // older spelling some hosts still read.
+        ...(tool.uiResourceUri
+          ? {
+              _meta: {
+                ui: { resourceUri: tool.uiResourceUri },
+                'ui/resourceUri': tool.uiResourceUri,
+              },
+            }
+          : {}),
       },
-      async (args: unknown): Promise<ToolResult> => {
+      async (args: unknown, ctx: unknown): Promise<ToolResult> => {
+        const context: ToolContext = {
+          ui: uiSupport(ctx, server.server.getClientCapabilities()),
+          ...(issueMapSession ? { issueMapSession } : {}),
+        };
         try {
-          return await tool.run(args as never, nb);
+          return await tool.run(args as never, nb, context);
         } catch (error) {
           return toToolError(tool.name, error);
         }
       },
     );
   }
+
+  const viewMeta = origin ? locationMapUiMeta(origin) : undefined;
+  server.registerResource(
+    'location_map',
+    LOCATION_MAP_URI,
+    {
+      title: 'Location map',
+      description: 'Interactive NextBillion.ai map showing the results of show_location_on_map',
+      mimeType: MCP_APP_MIME_TYPE,
+      ...(viewMeta ? { _meta: { ui: viewMeta } } : {}),
+    },
+    (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: MCP_APP_MIME_TYPE,
+          text: locationMapHtml(),
+          ...(viewMeta ? { _meta: { ui: viewMeta } } : {}),
+        },
+      ],
+    }),
+  );
   return server;
+}
+
+/**
+ * Whether the calling host renders MCP Apps views. A 2026-07-28 request carries the client's
+ * capabilities in its `_meta` envelope; a 2025-era client declared them once at
+ * initialisation, which a stateless server only sees on that request.
+ */
+export function uiSupport(
+  ctx: unknown,
+  initialised: { extensions?: Record<string, unknown> } | undefined,
+): ToolContext['ui'] {
+  const envelope = (ctx as { mcpReq?: { envelope?: Record<string, unknown> } } | undefined)?.mcpReq
+    ?.envelope;
+  const declared =
+    (envelope?.['io.modelcontextprotocol/clientCapabilities'] as
+      { extensions?: Record<string, unknown> } | undefined) ?? initialised;
+  if (!declared) return 'unknown';
+  const ui = declared.extensions?.[UI_EXTENSION_ID] as { mimeTypes?: unknown } | undefined;
+  return Array.isArray(ui?.mimeTypes) && ui.mimeTypes.includes(MCP_APP_MIME_TYPE) ? 'yes' : 'no';
 }
 
 /**

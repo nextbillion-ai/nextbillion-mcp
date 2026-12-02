@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 — unreleased
+
+- New tool `show_location_on_map` (28 tools): locates an address, place or coordinate and, in
+  hosts that render MCP Apps views (Claude web/desktop, ChatGPT, Codex desktop app), shows the
+  top match and up to four alternatives as markers on an interactive NextBillion.ai map
+  (Web SDK v2 from its CDN). Hosts without views get the same matches as text, so the tool is
+  useful everywhere. When a request declares its capabilities (2026-07-28 revision) the
+  server knows whether the host renders views and tells the model whether the user sees a map.
+- The server declares the MCP Apps extension (`io.modelcontextprotocol/ui`) and serves the view
+  as the resource `ui://nextbillion/location-map-v1.html`.
+- Map data goes through `GET /map-proxy/{maps,tiles}/...`: the tool result carries a one-hour
+  map session (the caller's key sealed with the server's token key, as its own token kind),
+  never the key itself; the proxy swaps the session for the key and rewrites the URLs in style
+  documents so follow-up requests come back through it.
+- One log line per client handshake (`initialize` or `server/discover`): the client's declared
+  name and version, protocol revision, and whether it renders MCP Apps views. No keys,
+  tokens or arguments.
+
 ## 0.5.8 — 2026-11-17
 
 - The server root (`GET /`, and the MCP endpoint when a browser opens it) now serves a small

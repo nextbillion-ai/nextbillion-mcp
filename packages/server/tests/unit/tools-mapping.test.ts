@@ -19,7 +19,7 @@ import { fakeNbClient } from '../helpers/fake-fetch.js';
 const PNG = { body: new Uint8Array([137, 80, 78, 71]), contentType: 'image/png' };
 
 describe('tool registry', () => {
-  it('exposes exactly the 27 tools, sorted by name', () => {
+  it('exposes exactly the 28 tools, sorted by name', () => {
     const names = ALL_TOOLS.map((t) => t.name);
     expect(names).toEqual([...names].sort());
     expect(names).toEqual([
@@ -48,6 +48,7 @@ describe('tool registry', () => {
       'postcode_lookup',
       'search_along_route',
       'search_documentation',
+      'show_location_on_map',
       'static_map_image',
       'static_route_map',
     ]);
