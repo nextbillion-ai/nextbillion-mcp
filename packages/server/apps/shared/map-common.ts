@@ -60,6 +60,9 @@ export interface NbMarker {
 }
 export interface NbPopup {
   setText(text: string): NbPopup;
+  setLngLat(lngLat: { lat: number; lng: number }): NbPopup;
+  addTo(map: NbMapInstance): NbPopup;
+  getElement(): HTMLElement;
   isOpen(): boolean;
 }
 
@@ -98,7 +101,7 @@ export function styleFor(session: MapSession, theme: Theme): string {
 }
 
 /** Size of the SDK's default pin at scale 1 (anchored at its tip), and the pin-popup gap. */
-const PIN_HEIGHT = 41;
+export const PIN_HEIGHT = 41;
 const PIN_HALF_WIDTH = 13.5;
 const POPUP_GAP = 6;
 

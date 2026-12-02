@@ -200,7 +200,11 @@ describe('show_directions', () => {
   };
 
   it('routes through the stops and returns the route for the view', async () => {
-    const { nb, requests } = fakeNbClient({ responses: [{ body: ROUTE }] });
+    const start = { position: { lat: 1.28, lng: 103.85 }, address: { label: '1 Raffles Place' } };
+    const { nb, requests } = fakeNbClient({
+      // The route, then one reverse geocode per point (start found, the others none).
+      responses: [{ body: ROUTE }, { body: { items: [start] } }, { body: { items: [] } }],
+    });
     const result = await showDirections.run(ARGS, nb, {
       ui: 'yes',
       issueMapSession: () => SESSION,
@@ -224,9 +228,13 @@ describe('show_directions', () => {
       ],
       geometry: '_p~iF~ps|U_ulLnnqC_mqNvxq`@',
       geometry_format: 'polyline',
+      names: ['1 Raffles Place', null, null],
     });
+    expect(requests.slice(1).map((r) => r.url.pathname)).toEqual(Array(3).fill('/revgeocode'));
+    expect(requests[1]!.url.searchParams.get('at')).toBe('1.28,103.85');
     const text = (result.content[0] as { text: string }).text;
     expect(text).toContain('Route (car): 12.3 km, ~21 min');
+    expect(text).toContain('Start: 1 Raffles Place (1.28, 103.85)');
     expect(text).toContain('Stop 1: (1.3, 103.86)');
     expect(text).toContain('Legs: 1) 5.0 km, ~10 min; 2) 7.3 km, ~11 min');
     expect(text).toContain('The user sees this route on an interactive map.');
@@ -246,7 +254,11 @@ describe('show_directions', () => {
     const text = (result.content[0] as { text: string }).text;
     expect(text).toContain('No route found');
     expect(text).not.toContain('map');
-    expect(result.structuredContent).toEqual({ request: ARGS, legs: [] });
+    expect(result.structuredContent).toEqual({
+      request: ARGS,
+      names: [null, null, null],
+      legs: [],
+    });
     expect(result._meta).toMatchObject({ 'ai.nextbillion/mapSession': SESSION });
   });
 

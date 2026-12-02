@@ -110,6 +110,9 @@ export function mapPageHtml(title: string, viewScript: string): string {
   .maplibregl-popup-content { background: var(--nb-popup-bg); color: var(--nb-popup-text); padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
   .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--nb-popup-bg); }
   .maplibregl-popup-anchor-top .maplibregl-popup-tip, .maplibregl-popup-anchor-top-left .maplibregl-popup-tip, .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--nb-popup-bg); }
+  .nb-label .maplibregl-popup-content { padding: 2px 8px; font-size: 12px; font-weight: 600; }
+  .nb-label .maplibregl-popup-tip { display: none; }
+  .nb-coords { opacity: .65; }
   .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--nb-popup-bg); }
   .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--nb-popup-bg); }
   :root[data-theme="dark"] .maplibregl-ctrl-attrib { background-color: rgba(42,45,58,.85); color: #C9CDD6; }

@@ -1,7 +1,9 @@
 import * as z from 'zod/v4';
 import { MAP_SESSION_META_KEY } from '../../apps/location-map.js';
 import { ROUTE_MAP_URI } from '../../apps/route-map.js';
+import type { NbClient } from '../../nbclient/client.js';
 import { AVOID_VALUES, directions } from '../routing/directions.js';
+import { toPlaces } from './map-view.js';
 import {
   CoordinateSchema,
   checkTruckRouteOptions,
@@ -143,6 +145,26 @@ function point(c: Coordinate): string {
   return `(${c.latitude}, ${c.longitude})`;
 }
 
+/**
+ * The nearest address of each point (reverse geocoding, in parallel), or undefined where
+ * none is found or the lookup fails: names are a label, never a reason to fail the route.
+ */
+async function pointNames(nb: NbClient, points: Coordinate[]): Promise<Array<string | undefined>> {
+  return Promise.all(
+    points.map((p) =>
+      nb
+        .getJson<{ items?: unknown[] }>('/revgeocode', { at: toLatLng(p) })
+        .then((r) => toPlaces(r.items)[0]?.label)
+        .catch(() => undefined),
+    ),
+  );
+}
+
+/** "(lat, lng)", after the point's address when it has one. */
+function named(c: Coordinate, name: string | undefined): string {
+  return name ? `${name} ${point(c)}` : point(c);
+}
+
 export const showDirections: NbTool<typeof Schema> = {
   name: 'show_directions',
   title: 'Show Directions on Map',
@@ -172,7 +194,8 @@ export const showDirections: NbTool<typeof Schema> = {
       throw new ToolInputError(`${truckSet.join(', ')} apply to mode: "truck" only.`);
     }
     checkTruckRouteOptions(args, 'flexible');
-    const response = await nb.postJson<{ routes?: Array<Record<string, unknown>> }>(
+    // Started after the route request, so it is the first request sent.
+    const routeRequest = nb.postJson<{ routes?: Array<Record<string, unknown>> }>(
       '/directions/json',
       { option: 'flexible' },
       {
@@ -194,6 +217,8 @@ export const showDirections: NbTool<typeof Schema> = {
         geometry: 'polyline',
       },
     );
+    const namesRequest = pointNames(nb, [args.origin, ...waypoints, args.destination]);
+    const [response, names] = await Promise.all([routeRequest, namesRequest]);
     const route = response.routes?.[0];
     const distance = typeof route?.distance === 'number' ? route.distance : undefined;
     const duration = typeof route?.duration === 'number' ? route.duration : undefined;
@@ -215,9 +240,9 @@ export const showDirections: NbTool<typeof Schema> = {
     } else {
       lines.push('No route found between these points.');
     }
-    lines.push(`Start: ${point(args.origin)}`);
-    waypoints.forEach((w, i) => lines.push(`Stop ${i + 1}: ${point(w)}`));
-    lines.push(`End: ${point(args.destination)}`);
+    lines.push(`Start: ${named(args.origin, names[0])}`);
+    waypoints.forEach((w, i) => lines.push(`Stop ${i + 1}: ${named(w, names[i + 1])}`));
+    lines.push(`End: ${named(args.destination, names[names.length - 1])}`);
     if (legs.length > 1) {
       lines.push(
         'Legs: ' +
@@ -239,6 +264,8 @@ export const showDirections: NbTool<typeof Schema> = {
       request: args,
       ...(distance !== undefined ? { distance_m: distance } : {}),
       ...(duration !== undefined ? { duration_s: duration } : {}),
+      // Nearest address of each point (start, stops, end); null where none was found.
+      names: names.map((n) => n ?? null),
       legs,
       ...(geometry ? { geometry, geometry_format: 'polyline' } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
