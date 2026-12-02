@@ -179,6 +179,7 @@ describe('location map (MCP Apps)', () => {
     });
     const session = result._meta?.[MAP_SESSION_META_KEY] as MapSession;
     expect(session.styleUrl).toBe('https://mcp.test/map-proxy/maps/streets/style.json');
+    expect(session.darkStyleUrl).toBe('https://mcp.test/map-proxy/maps/dark/style.json');
     expect(session.token.startsWith('v1.')).toBe(true);
     expect(JSON.stringify(result)).not.toContain(KEY);
   });
