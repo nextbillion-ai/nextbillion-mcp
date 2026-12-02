@@ -12,6 +12,8 @@ import { isochrone } from './routing/isochrone.js';
 import { searchAlongRoute } from './routing/search-along-route.js';
 import { staticMapImage } from './maps/static-map-image.js';
 import { staticRouteMap } from './maps/static-route-map.js';
+import { showAddress } from './maps/show-address.js';
+import { showLocation } from './maps/show-location.js';
 import { getApiParameters } from './docs/get-api-parameters.js';
 import { getDocumentation } from './docs/get-documentation.js';
 import { listDocumentationTopics } from './docs/list-documentation-topics.js';
@@ -48,6 +50,8 @@ export const ALL_TOOLS: ReadonlyArray<NbTool> = [
   placeSearch,
   postcodeLookup,
   searchAlongRoute,
+  showAddress,
+  showLocation,
   staticMapImage,
   staticRouteMap,
   bbox,

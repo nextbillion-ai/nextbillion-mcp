@@ -6,3 +6,4 @@ packages/server/docs/reports/
 packages/server/docs/*.txt
 # Generated documentation fixture (scripts/docs/build-index.ts), one line
 packages/server/tests/fixtures/docs-index.json
+packages/server/src/apps/generated/

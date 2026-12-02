@@ -137,6 +137,7 @@ async function serveHttp(): Promise<void> {
     issuerUrl: config.issuerUrl,
     docsIndexInfo,
     verificationTokens: VERIFICATION_TOKENS,
+    apiBaseUrl: config.baseUrl,
     nbClientFactory: (apiKey) =>
       new NbClient({ apiKey, baseUrl: config.baseUrl, timeoutMs: config.timeoutMs }),
     oauth: {

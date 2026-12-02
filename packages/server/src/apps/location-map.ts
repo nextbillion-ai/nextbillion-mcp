@@ -1,0 +1,76 @@
+import { LOCATION_MAP_VIEW_SCRIPT } from './generated/location-map-view.js';
+
+/**
+ * The interactive location map: an MCP Apps view (https://modelcontextprotocol.io/extensions/apps)
+ * that hosts such as Claude and ChatGPT render in a sandboxed iframe next to the result of
+ * `show_address` and `show_location`. It draws the matches with the NextBillion.ai Web SDK, loaded from
+ * its CDN; map data comes through this server's map proxy (http/map-proxy.ts).
+ *
+ * The view's code lives in apps/location-map/view.ts and is bundled into
+ * generated/location-map-view.ts by apps/build.mjs (run before build, test and
+ * typecheck; the generated file is not committed).
+ */
+
+/** Extension identifier of MCP Apps in client and server capabilities. */
+export const UI_EXTENSION_ID = 'io.modelcontextprotocol/ui';
+
+/** MIME type of an MCP Apps HTML view. */
+export const MCP_APP_MIME_TYPE = 'text/html;profile=mcp-app';
+
+/**
+ * Hosts may cache a view by URI, so a breaking change to the view or to the result shape it
+ * reads gets a new URI.
+ */
+export const LOCATION_MAP_URI = 'ui://nextbillion/location-map-v1.html';
+
+/** Key of the map session in a tool result's `_meta` (handed to the view, not to the model). */
+export const MAP_SESSION_META_KEY = 'ai.nextbillion/mapSession';
+
+/** Origin of the NextBillion.ai Web SDK (script and stylesheet). */
+export const WEB_SDK_ORIGIN = 'https://maps-gl.nextbillion.io';
+const WEB_SDK_JS = `${WEB_SDK_ORIGIN}/maps/v2/api/js`;
+const WEB_SDK_CSS = `${WEB_SDK_ORIGIN}/maps/v2/api/css`;
+
+/** `_meta.ui` of the view: the origins the host must allow in the iframe's CSP. */
+export function locationMapUiMeta(origin: string): Record<string, unknown> {
+  return {
+    csp: {
+      // Style, TileJSON, tiles, glyphs and sprites are fetched from the map proxy.
+      connectDomains: [origin, WEB_SDK_ORIGIN],
+      // The SDK script and stylesheet; sprite images from the proxy.
+      resourceDomains: [WEB_SDK_ORIGIN, origin],
+    },
+    prefersBorder: true,
+  };
+}
+
+export function locationMapHtml(): string {
+  const script = LOCATION_MAP_VIEW_SCRIPT.replace(/<\/script/gi, '<\\/script');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NextBillion.ai location map</title>
+<link rel="stylesheet" href="${WEB_SDK_CSS}">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  #map { width: 100%; height: 420px; border-radius: 8px; overflow: hidden; }
+  #status { display: none; padding: 12px; color: #5c6470; }
+  #status.visible { display: block; }
+  #list { margin: 0; padding: 6px 12px 10px 28px; color: inherit; }
+  #list li { margin: 2px 0; cursor: pointer; }
+  #list li:hover { text-decoration: underline; }
+  .nb-top { font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="status"></div>
+<ol id="list"></ol>
+<script src="${WEB_SDK_JS}"></script>
+<script>${script}</script>
+</body>
+</html>
+`;
+}

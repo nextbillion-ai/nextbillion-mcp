@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0 — unreleased
+
+- Two new tools (29 tools), sharing one interactive map view: `show_address` geocodes an
+  address and `show_location` reverse geocodes a coordinate. In hosts that render MCP Apps
+  views (Claude web/desktop, ChatGPT, Codex desktop app) the result appears as a marker on an
+  interactive NextBillion.ai map (Web SDK v2 from its CDN); `show_address` also shows up to
+  four alternative candidates. The user can drag the marker: the view looks up the new
+  address through `show_location` and tells the model the adjusted position
+  (`ui/update-model-context`). Hosts without views get the same results as text, so the tools
+  are useful everywhere. The map is given only to hosts that declare MCP Apps on the request
+  itself (2026-07-28 revision); 2025-era requests carry no capabilities and are treated as
+  hosts without views.
+- The server declares the MCP Apps extension (`io.modelcontextprotocol/ui`) and serves the view
+  as the resource `ui://nextbillion/location-map-v1.html`.
+- Map data goes through `GET /map-proxy/{maps,tiles}/...`: the tool result carries a one-hour
+  map session (the caller's key sealed with the server's token key, as its own token kind),
+  never the key itself; the proxy swaps the session for the key and rewrites the URLs in style
+  documents so follow-up requests come back through it.
+- One log line per client handshake (`initialize` or `server/discover`): the client's declared
+  name and version, protocol revision, and whether it renders MCP Apps views. No keys,
+  tokens or arguments.
+
 ## 0.5.8 — 2026-11-17
 
 - The server root (`GET /`, and the MCP endpoint when a browser opens it) now serves a small

@@ -8,6 +8,9 @@ import {
 import { buildServer } from '../core/server.js';
 import { FAVICON_ICO, ICON_PNG } from './icons.js';
 import { DOCS_URL, landingPage } from './landing.js';
+import { MAP_PROXY_PREFIX, handleMapProxy, mapSessionIssuer } from './map-proxy.js';
+import { describeHandshake } from './client-log.js';
+import { logInfo } from '../log.js';
 import type { NbClient } from '../nbclient/client.js';
 import { UnauthenticatedNbClient } from '../nbclient/unauthenticated.js';
 import { ALL_TOOLS } from '../tools/index.js';
@@ -50,6 +53,14 @@ export interface HttpAppOptions {
    * Entries with an empty value are not served. See verification-tokens.ts.
    */
   verificationTokens?: Readonly<Record<string, string>>;
+  /**
+   * NextBillion.ai API base URL the map proxy forwards to (default https://api.nextbillion.io).
+   * The interactive map needs the OAuth key ring to seal map sessions; without `oauth` the
+   * map view shows the matches as a list only.
+   */
+  apiBaseUrl?: string;
+  /** Injectable fetch for the map proxy (tests). */
+  mapProxyFetch?: typeof fetch;
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-store' };
@@ -66,6 +77,7 @@ const JSON_HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-
  *   GET  /                                         HTML landing page linking the icon (landing.ts)
  *   GET  /.well-known/oauth-protected-resource     RFC 9728 document pointing at the issuer
  *   GET  /.well-known/<name>                       domain-verification token (verificationTokens)
+ *   GET  /map-proxy/{maps,tiles}/...               map data for the interactive map (map-proxy.ts)
  *   *    /.well-known/oauth-authorization-server, /oauth/{authorize,token,register}
  *                                                  the built-in authorization server (optional)
  *   *    <publicUrl.pathname>                      the MCP endpoint (both protocol eras)
@@ -94,11 +106,16 @@ export function createHttpApp(options: HttpAppOptions): FetchApp {
     resource_documentation: DOCS_URL,
   };
 
+  const origin = options.publicUrl.origin;
+  const apiBaseUrl = options.apiBaseUrl ?? 'https://api.nextbillion.io';
+  const mapSessions = options.oauth ? mapSessionIssuer(options.oauth.keyRing, origin) : undefined;
+
   const handler = createMcpHandler((ctx) => {
     const apiKey = apiKeyFromAuth(ctx.authInfo);
     const nb = apiKey ? options.nbClientFactory(apiKey) : new UnauthenticatedNbClient();
-    // The icons are served at the origin root, whatever path the MCP endpoint has.
-    return buildServer(nb, options.version, options.publicUrl.origin);
+    // The icons and the map proxy are served at the origin root, whatever path the MCP
+    // endpoint has.
+    return buildServer(nb, options.version, origin, { mapSessions, apiKey });
   });
 
   return {
@@ -123,6 +140,14 @@ export function createHttpApp(options: HttpAppOptions): FetchApp {
       // Directories and hosts show the favicon of the server URL next to the server name.
       if (path === '/favicon.ico') return icon(request, FAVICON_ICO, 'image/x-icon');
       if (path === '/icon.png') return icon(request, ICON_PNG, 'image/png');
+      if (path.startsWith(`${MAP_PROXY_PREFIX}/`) && options.oauth) {
+        return handleMapProxy(request, {
+          keyRing: options.oauth.keyRing,
+          origin,
+          upstream: apiBaseUrl,
+          fetchFn: options.mapProxyFetch,
+        });
+      }
       if (authServer) {
         const handled = await authServer.handle(request);
         if (handled) return handled;
@@ -180,6 +205,8 @@ export function createHttpApp(options: HttpAppOptions): FetchApp {
             return json({ error: 'invalid_request', error_description: 'Body is not JSON' }, 400);
           }
         }
+        const handshake = describeHandshake(parsedBody);
+        if (handshake) logInfo(handshake);
         forwarded = new Request(request.url, {
           method: 'POST',
           headers: request.headers,

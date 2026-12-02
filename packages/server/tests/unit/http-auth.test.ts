@@ -47,9 +47,11 @@ describe('protected tools', () => {
   const protectedTools = protectedToolNames(ALL_TOOLS);
 
   it('protects exactly the API tools and leaves the documentation tools open', () => {
-    expect(protectedTools.size).toBe(16);
+    expect(protectedTools.size).toBe(18);
     expect(protectedTools.has('directions')).toBe(true);
     expect(protectedTools.has('static_map_image')).toBe(true);
+    expect(protectedTools.has('show_address')).toBe(true);
+    expect(protectedTools.has('show_location')).toBe(true);
     for (const name of [
       'search_documentation',
       'get_documentation',

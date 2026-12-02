@@ -17,7 +17,7 @@ import {
  * in the ring so keys can be rotated: new tokens use the first key, old ones stay readable
  * until they expire.
  */
-export type TokenKind = 'code' | 'access' | 'refresh' | 'client';
+export type TokenKind = 'code' | 'access' | 'refresh' | 'client' | 'map';
 
 export interface SealedPayload {
   /** Unix seconds; absent for payloads that do not expire (registered clients). */
