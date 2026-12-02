@@ -99,8 +99,6 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
     } catch (error) {
       // E.g. no working WebGL: the matches are still listed below.
       console.error(error);
-      current?.map.remove();
-      current = undefined;
       mapEl.style.display = 'none';
       showStatus('The NextBillion.ai map could not be loaded.');
     }
@@ -131,6 +129,20 @@ function drawMap(nb: NbSdk, session: MapSession, places: MappedPlace[]): void {
     zoom: 15,
   });
   const map = nbmap.map;
+  try {
+    addMarkers(nb, map, session, places);
+  } catch (error) {
+    map.remove();
+    throw error;
+  }
+}
+
+function addMarkers(
+  nb: NbSdk,
+  map: NbMapInstance,
+  session: MapSession,
+  places: MappedPlace[],
+): void {
   const popups: NbPopup[] = [];
   const markers = places.map((place, index) => {
     const popup = new nb.maps.Popup({ offset: 25, closeButton: false }).setText(place.label);
