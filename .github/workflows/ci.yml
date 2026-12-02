@@ -5,9 +5,6 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-  schedule:
-    # Nightly at 02:00 UTC: includes live-API e2e to catch upstream API changes.
-    - cron: '0 2 * * *'
   workflow_dispatch:
 
 jobs:
@@ -89,8 +86,8 @@ jobs:
           curl -fsS https://mcp.nextbillion.io/health || echo "::warning::https://mcp.nextbillion.io/health not reachable yet (DNS/certificate)"
 
   e2e:
-    # Live-API smoke tests; needs the NBAI_API_KEY secret (sandbox key).
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Live-API smoke tests, on manual runs only; needs the NBAI_API_KEY secret (sandbox key).
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

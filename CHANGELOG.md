@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 — unreleased
+## 0.6.0 — 2026-12-02
 
 - Two new tools (29 tools), sharing one interactive map view: `show_address` geocodes an
   address and `show_location` reverse geocodes a coordinate. In hosts that render MCP Apps
