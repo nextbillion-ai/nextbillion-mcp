@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — 2026-12-03
+
+- Clicking a place in the list under a map now always opens its popup (and closes the
+  others). It toggled the popup, so clicking the top match, whose popup opens with the map,
+  closed it. Applies to the location map and the route map.
+
 ## 0.7.0 — 2026-12-03
 
 - New tool `show_directions`: calculates a route (start, end, up to 25 stops; mode,

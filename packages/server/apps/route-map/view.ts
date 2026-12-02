@@ -8,6 +8,7 @@ import { App, applyDocumentTheme } from '@modelcontextprotocol/ext-apps';
 import {
   NB_COLORS,
   followTheme,
+  showOnlyPopup,
   popupOffsets,
   recolorPin,
   sdk,
@@ -188,7 +189,7 @@ function renderList(points: Coordinate[]): void {
       current.map.flyTo({ center: { lat: target.latitude, lng: target.longitude }, zoom: 15 });
       // Bring this pin to the front: in a round trip the end pin covers the start pin.
       current.markers.forEach((m, i) => (m.getElement().style.zIndex = i === index ? '1' : ''));
-      current.markers[index]?.togglePopup();
+      showOnlyPopup(current.markers, index);
     });
     listEl.appendChild(item);
   });

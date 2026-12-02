@@ -8,6 +8,7 @@ import { App, applyDocumentTheme } from '@modelcontextprotocol/ext-apps';
 import {
   NB_COLORS,
   followTheme,
+  showOnlyPopup,
   popupOffsets,
   recolorPin,
   sdk,
@@ -102,7 +103,7 @@ function render(places: MappedPlace[], session: MapSession | undefined): void {
       if (!current) return;
       const target = shown[index] ?? place;
       current.map.flyTo({ center: { lat: target.latitude, lng: target.longitude }, zoom: 16 });
-      current.markers[index]?.togglePopup();
+      showOnlyPopup(current.markers, index);
     });
     listEl.appendChild(item);
   });
