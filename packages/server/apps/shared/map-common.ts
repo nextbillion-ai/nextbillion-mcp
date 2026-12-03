@@ -96,7 +96,10 @@ export function sdkReady(): Promise<NbSdk | undefined> {
   sdkPromise ??= new Promise((resolve) => {
     const loaded = sdk();
     const script = document.getElementById('nb-sdk');
-    if (loaded || !script) {
+    // __nbSdkDone: set by the page's early listener once the script loaded or failed, which
+    // can happen before this runs.
+    const done0 = (window as unknown as { __nbSdkDone?: boolean }).__nbSdkDone;
+    if (loaded || !script || done0) {
       resolve(loaded);
       return;
     }
@@ -108,6 +111,17 @@ export function sdkReady(): Promise<NbSdk | undefined> {
     if (sdk()) done();
   });
   return sdkPromise;
+}
+// Start listening at page start-up, before any tool result arrives.
+void sdkReady();
+
+/**
+ * Runs `draw` once a map can be drawn for a result with this `_meta`: at once when the SDK
+ * is there or the result has no map session (text only), else when the SDK has loaded.
+ */
+export function whenMapReady(meta: unknown, draw: () => void): void {
+  if (!sessionOf(meta) || sdk()) draw();
+  else void sdkReady().then(draw);
 }
 
 export function isSession(value: unknown): value is MapSession {

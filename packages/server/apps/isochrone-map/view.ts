@@ -20,7 +20,7 @@ import {
   popupOffsets,
   recolorPin,
   sdk,
-  sdkReady,
+  whenMapReady,
   sessionOf,
   styleFor,
   toCoordinate,
@@ -534,8 +534,8 @@ app.ontoolresult = (result) => {
     return;
   }
   const structured = result.structuredContent;
-  // The map waits for the Web SDK, which loads in the background (see sdkReady).
-  void sdkReady().then(() => render(structured, sessionOf(result._meta), result._meta));
+  // The map waits for the Web SDK, which loads in the background (see whenMapReady).
+  whenMapReady(result._meta, () => render(structured, sessionOf(result._meta), result._meta));
 };
 
 app.ontoolcancelled = () => {
