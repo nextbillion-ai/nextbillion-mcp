@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.4 — 2026-12-03
 
 - New tool `show_places`: searches places with a free-text query (Discover, as
   `place_search`) or by category (Browse, as `place_browse`) around a centre given as
