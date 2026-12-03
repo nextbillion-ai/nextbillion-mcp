@@ -170,6 +170,14 @@ describe('location map (MCP Apps)', () => {
     const content = read.contents[0] as { mimeType: string; text: string; _meta?: unknown };
     expect(content.mimeType).toBe(MCP_APP_MIME_TYPE);
     expect(content.text).toContain('https://maps-gl.nextbillion.io/maps/v2/api/js');
+    // The SDK loads in the background, so the view's script (and its handshake) never waits
+    // for it, and the SDK stylesheet comes after that script.
+    expect(content.text).toContain(
+      '<script id="nb-sdk" async src="https://maps-gl.nextbillion.io/maps/v2/api/js">',
+    );
+    expect(content.text.indexOf('<link rel="stylesheet"')).toBeGreaterThan(
+      content.text.lastIndexOf('<script>'),
+    );
     expect(content._meta).toEqual({
       ui: {
         csp: {

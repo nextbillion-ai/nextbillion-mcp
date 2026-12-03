@@ -60,7 +60,6 @@ export function mapPageHtml(title: string, viewScript: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<link rel="stylesheet" href="${WEB_SDK_CSS}">
 <style>
   :root { --nb-text: #1B1C29; --nb-muted: #5C6470; --nb-popup-bg: #FFFFFF; --nb-popup-text: #1B1C29; }
   :root[data-theme="dark"] { --nb-text: #E8E9ED; --nb-muted: #A3A9B5; --nb-popup-bg: #2A2D3A; --nb-popup-text: #F1F2F5; }
@@ -106,17 +105,18 @@ export function mapPageHtml(title: string, viewScript: string): string {
   :root[data-display="fullscreen"] body > * { flex: 0 0 auto; }
   :root[data-display="fullscreen"] #map { flex: 1 1 auto; height: auto; min-height: min(240px, 50vh); }
   :root[data-display="fullscreen"] #list { max-height: 30vh; overflow-y: auto; }
-  /* Popup colours follow the theme (the SDK stylesheet fixes a white background). */
-  .maplibregl-popup-content { background: var(--nb-popup-bg); color: var(--nb-popup-text); padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
-  .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--nb-popup-bg); }
-  .maplibregl-popup-anchor-top .maplibregl-popup-tip, .maplibregl-popup-anchor-top-left .maplibregl-popup-tip, .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--nb-popup-bg); }
+  /* Popup colours follow the theme (the SDK stylesheet fixes a white background). The
+     :root prefix outranks the SDK rules, whose stylesheet loads after this one. */
+  :root .maplibregl-popup-content { background: var(--nb-popup-bg); color: var(--nb-popup-text); padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  :root .maplibregl-popup-anchor-bottom .maplibregl-popup-tip, :root .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, :root .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--nb-popup-bg); }
+  :root .maplibregl-popup-anchor-top .maplibregl-popup-tip, :root .maplibregl-popup-anchor-top-left .maplibregl-popup-tip, :root .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--nb-popup-bg); }
   .nb-label .maplibregl-popup-content { padding: 2px 8px; font-size: 12px; font-weight: 600; }
   .nb-label .maplibregl-popup-tip { display: none; }
   /* Labels never take a drag or click meant for a pin underneath. */
   .nb-label, .nb-label .maplibregl-popup-content { pointer-events: none; }
   .nb-coords { opacity: .65; }
-  .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--nb-popup-bg); }
-  .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--nb-popup-bg); }
+  :root .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--nb-popup-bg); }
+  :root .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--nb-popup-bg); }
   :root[data-theme="dark"] .maplibregl-ctrl-attrib { background-color: rgba(42,45,58,.85); color: #C9CDD6; }
   :root[data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
   :root[data-theme="dark"] .maplibregl-ctrl-attrib a { color: #C9CDD6; }
@@ -127,8 +127,18 @@ export function mapPageHtml(title: string, viewScript: string): string {
 <div id="status"></div>
 <div id="summary"></div>
 <ol id="list"></ol>
-<script src="${WEB_SDK_JS}"></script>
+<!-- The SDK loads in the background (async) and its stylesheet comes after the view's
+     script (a pending stylesheet would hold the script back), so the view connects to the
+     host at once; the views wait for the SDK before drawing the map (sdkReady). -->
+<script>
+  // Records the SDK script's outcome from the start: it may fail or finish before the
+  // view's script below has run (read by sdkReady in apps/shared/map-common.ts).
+  addEventListener('load', (e) => { if (e.target && e.target.id === 'nb-sdk') window.__nbSdkDone = true; }, true);
+  addEventListener('error', (e) => { if (e.target && e.target.id === 'nb-sdk') window.__nbSdkDone = true; }, true);
+</script>
+<script id="nb-sdk" async src="${WEB_SDK_JS}"></script>
 <script>${script}</script>
+<link rel="stylesheet" href="${WEB_SDK_CSS}">
 </body>
 </html>
 `;
