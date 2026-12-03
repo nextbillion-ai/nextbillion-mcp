@@ -13,6 +13,7 @@ import {
   popupOffsets,
   recolorPin,
   sdk,
+  sdkReady,
   sessionOf,
   styleFor,
   toCoordinate,
@@ -293,7 +294,8 @@ app.ontoolresult = (result) => {
   }
   const structured = result.structuredContent as { places?: unknown[] } | undefined;
   const places = (structured?.places ?? []).filter(isPlace);
-  render(places, sessionOf(result._meta));
+  // The map waits for the Web SDK, which loads in the background (see sdkReady).
+  void sdkReady().then(() => render(places, sessionOf(result._meta)));
 };
 
 app.ontoolcancelled = () => {

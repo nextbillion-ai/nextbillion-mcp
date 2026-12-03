@@ -20,6 +20,7 @@ import {
   popupOffsets,
   recolorPin,
   sdk,
+  sdkReady,
   sessionOf,
   styleFor,
   toCoordinate,
@@ -532,7 +533,9 @@ app.ontoolresult = (result) => {
     showStatus('The reachable areas could not be calculated.');
     return;
   }
-  render(result.structuredContent, sessionOf(result._meta), result._meta);
+  const structured = result.structuredContent;
+  // The map waits for the Web SDK, which loads in the background (see sdkReady).
+  void sdkReady().then(() => render(structured, sessionOf(result._meta), result._meta));
 };
 
 app.ontoolcancelled = () => {

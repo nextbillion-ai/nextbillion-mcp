@@ -60,7 +60,6 @@ export function mapPageHtml(title: string, viewScript: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<link rel="stylesheet" href="${WEB_SDK_CSS}">
 <style>
   :root { --nb-text: #1B1C29; --nb-muted: #5C6470; --nb-popup-bg: #FFFFFF; --nb-popup-text: #1B1C29; }
   :root[data-theme="dark"] { --nb-text: #E8E9ED; --nb-muted: #A3A9B5; --nb-popup-bg: #2A2D3A; --nb-popup-text: #F1F2F5; }
@@ -127,8 +126,12 @@ export function mapPageHtml(title: string, viewScript: string): string {
 <div id="status"></div>
 <div id="summary"></div>
 <ol id="list"></ol>
-<script src="${WEB_SDK_JS}"></script>
+<!-- The SDK loads in the background (async) and its stylesheet comes after the view's
+     script (a pending stylesheet would hold the script back), so the view connects to the
+     host at once; the views wait for the SDK before drawing the map (sdkReady). -->
+<script id="nb-sdk" async src="${WEB_SDK_JS}"></script>
 <script>${script}</script>
+<link rel="stylesheet" href="${WEB_SDK_CSS}">
 </body>
 </html>
 `;

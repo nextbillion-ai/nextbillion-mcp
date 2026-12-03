@@ -82,6 +82,34 @@ export function sdk(): NbSdk | undefined {
   return (window as unknown as { nextbillion?: NbSdk }).nextbillion;
 }
 
+/** How long a view waits for the Web SDK before showing the result without a map. */
+const SDK_WAIT_MS = 30_000;
+
+/**
+ * The Web SDK once its script (`<script id="nb-sdk" async>` in the page) has run, or
+ * undefined when it failed or took longer than SDK_WAIT_MS. The script loads in the
+ * background so the view can answer the host's initialisation at once: hosts give a view
+ * a few seconds for that (ChatGPT 5 s), and the SDK is large.
+ */
+let sdkPromise: Promise<NbSdk | undefined> | undefined;
+export function sdkReady(): Promise<NbSdk | undefined> {
+  sdkPromise ??= new Promise((resolve) => {
+    const loaded = sdk();
+    const script = document.getElementById('nb-sdk');
+    if (loaded || !script) {
+      resolve(loaded);
+      return;
+    }
+    const done = (): void => resolve(sdk());
+    script.addEventListener('load', done, { once: true });
+    script.addEventListener('error', done, { once: true });
+    setTimeout(done, SDK_WAIT_MS);
+    // It may have finished between the check above and attaching the listeners.
+    if (sdk()) done();
+  });
+  return sdkPromise;
+}
+
 export function isSession(value: unknown): value is MapSession {
   const s = value as MapSession;
   return (

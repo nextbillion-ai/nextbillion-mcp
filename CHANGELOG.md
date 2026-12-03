@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Map views connect to the host at once: the NextBillion.ai Web SDK now loads in the
+  background (async, stylesheet after the view's script) and the map is drawn when it
+  arrives. Before, the page downloaded the SDK before its own script ran, so a slow SDK
+  download could exceed the host's initialisation limit (ChatGPT: 5 s) and leave an empty
+  frame with a timeout until the user clicked Try again.
+
 ## 0.7.4 — 2026-12-03
 
 - New tool `show_places`: searches places with a free-text query (Discover, as

@@ -14,6 +14,7 @@ import {
   popupOffsets,
   recolorPin,
   sdk,
+  sdkReady,
   sessionOf,
   showOnlyPopup,
   styleFor,
@@ -573,7 +574,9 @@ app.ontoolresult = (result) => {
     showStatus('The places could not be searched.');
     return;
   }
-  render(result.structuredContent, sessionOf(result._meta));
+  const structured = result.structuredContent;
+  // The map waits for the Web SDK, which loads in the background (see sdkReady).
+  void sdkReady().then(() => render(structured, sessionOf(result._meta)));
 };
 
 app.ontoolcancelled = () => {
