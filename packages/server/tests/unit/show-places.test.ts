@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest';
+import { formatDistance, showPlaces, toFoundPlaces } from '../../src/tools/maps/show-places.js';
+import { fakeNbClient } from '../helpers/fake-fetch.js';
+
+const SESSION = {
+  token: 't',
+  styleUrl: 'https://mcp.test/map-proxy/maps/streets/style.json',
+  expiresAt: 1,
+};
+const NEAR = { latitude: 1.2839, longitude: 103.8515 };
+const CAFE = {
+  id: 'here:pds:place:1',
+  title: 'Cafe One',
+  address: { label: 'Cafe One, 1 Raffles Place, Singapore' },
+  position: { lat: 1.2845, lng: 103.8512 },
+  distance: 72,
+  categories: [{ id: '100-1100-0010', name: 'Coffee Shop', primary: true }],
+  contacts: [{ phone: [{ value: '+65 6000 0000' }], www: [{ value: 'https://cafe.one' }] }],
+};
+
+function text(result: { content: unknown[] }): string {
+  return (result.content[0] as { text: string }).text;
+}
+
+describe('show_places', () => {
+  it('searches with Discover around coordinates and lists every place', async () => {
+    const { nb, requests } = fakeNbClient({
+      responses: [{ body: { items: [CAFE, { title: 'no position' }] } }],
+    });
+    const result = await showPlaces.run({ query: 'coffee', near: NEAR, radius_m: 500 }, nb, {
+      ui: 'yes',
+      issueMapSession: () => SESSION,
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.url.pathname).toBe('/discover');
+    expect(Object.fromEntries(requests[0]!.url.searchParams)).toMatchObject({
+      q: 'coffee',
+      in: 'circle:1.2839,103.8515;r=500',
+      limit: '10',
+    });
+    expect(result.structuredContent).toEqual({
+      request: { query: 'coffee', near: NEAR, radius_m: 500, limit: 10 },
+      centre: NEAR,
+      places: [
+        {
+          id: 'here:pds:place:1',
+          title: 'Cafe One',
+          address: 'Cafe One, 1 Raffles Place, Singapore',
+          latitude: 1.2845,
+          longitude: 103.8512,
+          distance_m: 72,
+          categories: ['Coffee Shop'],
+          phone: '+65 6000 0000',
+          website: 'https://cafe.one',
+        },
+      ],
+    });
+    expect(text(result)).toContain('1 place for "coffee" near (1.2839, 103.8515) within 500 m:');
+    expect(text(result)).toContain('1. Cafe One — Cafe One, 1 Raffles Place, Singapore');
+    expect(text(result)).toContain('can drag the centre');
+    expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
+  });
+
+  it('geocodes near_address first and browses categories there', async () => {
+    const { nb, requests } = fakeNbClient({
+      responses: [
+        {
+          body: {
+            items: [
+              { address: { label: '1 Raffles Place' }, position: { lat: 1.28, lng: 103.85 } },
+            ],
+          },
+        },
+        { body: { items: [{ title: 'Shell', position: { lat: 1.281, lng: 103.85 } }] } },
+      ],
+    });
+    const result = await showPlaces.run(
+      { categories: ['petrol-station'], near_address: '1 Raffles Place', country_codes: ['sgp'] },
+      nb,
+      { ui: 'unknown', issueMapSession: () => SESSION },
+    );
+    expect(requests[0]!.url.pathname).toBe('/geocode');
+    expect(Object.fromEntries(requests[0]!.url.searchParams)).toMatchObject({
+      q: '1 Raffles Place',
+      in: 'countryCode:SGP',
+      limit: '1',
+    });
+    expect(requests[1]!.url.pathname).toBe('/browse');
+    expect(Object.fromEntries(requests[1]!.url.searchParams)).toMatchObject({
+      categories: 'petrol-station',
+      at: '1.28,103.85',
+      in: 'countryCode:SGP',
+    });
+    const structured = result.structuredContent as {
+      request: Record<string, unknown>;
+      centre: unknown;
+      places: Array<{ distance_m?: number }>;
+    };
+    // The view re-sends coordinates, never the address.
+    expect(structured.request.near).toEqual({ latitude: 1.28, longitude: 103.85 });
+    expect(structured.request).not.toHaveProperty('near_address');
+    expect(structured.centre).toEqual({
+      latitude: 1.28,
+      longitude: 103.85,
+      label: '1 Raffles Place',
+    });
+    // No distance from the API: computed from the centre (0.001° of latitude ≈ 111 m).
+    expect(structured.places[0]!.distance_m).toBeGreaterThan(105);
+    expect(structured.places[0]!.distance_m).toBeLessThan(115);
+    expect(text(result)).toContain('near 1 Raffles Place (1.28, 103.85)');
+    expect(text(result)).not.toContain('The user sees');
+  });
+
+  it('rejects an address that does not geocode', async () => {
+    const { nb } = fakeNbClient({ responses: [{ body: { items: [] } }] });
+    await expect(showPlaces.run({ query: 'coffee', near_address: 'nowhere' }, nb)).rejects.toThrow(
+      'No location found for near_address',
+    );
+  });
+
+  it('needs exactly one of query or categories, and one kind of centre', async () => {
+    const { nb } = fakeNbClient({ responses: [] });
+    await expect(showPlaces.run({ near: NEAR }, nb)).rejects.toThrow('Provide `query`');
+    await expect(showPlaces.run({ query: 'a', categories: ['b'] }, nb)).rejects.toThrow('not both');
+    await expect(showPlaces.run({ query: 'a', near: NEAR, near_address: 'x' }, nb)).rejects.toThrow(
+      'not both',
+    );
+    expect(showPlaces.inputSchema.safeParse({ query: 'a', limit: 21 }).success).toBe(false);
+  });
+
+  it('keeps a map for a centre without places, none without either', async () => {
+    const { nb } = fakeNbClient({ responses: [{ body: { items: [] } }, { body: { items: [] } }] });
+    const withCentre = await showPlaces.run({ query: 'x', near: NEAR }, nb, {
+      ui: 'yes',
+      issueMapSession: () => SESSION,
+    });
+    expect(text(withCentre)).toContain('No places found for "x" near (1.2839, 103.8515).');
+    expect(text(withCentre)).toContain('sees the centre');
+    expect(withCentre._meta).toBeDefined();
+    const without = await showPlaces.run({ query: 'x', country_codes: ['SGP'] }, nb, {
+      ui: 'yes',
+      issueMapSession: () => SESSION,
+    });
+    expect(without._meta).toBeUndefined();
+  });
+
+  it('formats distances and skips places without a position', () => {
+    expect(formatDistance(72)).toBe('72 m');
+    expect(formatDistance(1234)).toBe('1.2 km');
+    expect(toFoundPlaces([{ title: 'x' }, null], undefined)).toEqual([]);
+  });
+});

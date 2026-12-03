@@ -49,6 +49,7 @@ Full snippets: [`distributions/manual/README.md`](distributions/manual/README.md
 | `show_directions`           | Directions + interactive route map (see below)               |
 | `show_isochrone`            | Isochrone + interactive map of reachable areas (see below)   |
 | `show_location`             | Reverse geocode + interactive map (see below)                |
+| `show_places`               | Discover or Browse + interactive map of numbered places      |
 | `static_map_image`          | Static Images                                                |
 | `static_route_map`          | Static Images (route/path overlay)                           |
 | `search_documentation`      | Documentation search (index of docs.nextbillion.ai)          |
@@ -75,7 +76,10 @@ can drag any of these points, and the view recalculates the route by calling `sh
 again, redraws it and tells the model about the new route; an option row under the map changes
 the travel mode, route type, roads to avoid and departure time. `show_isochrone` shades the areas
 reachable within the given times or distances around a draggable centre, with an option row for
-mode, time or distance values and departure time. The maps follow the host's light or
+mode, time or distance values and departure time. `show_places` searches places by keyword
+(Discover) or category (Browse) around a centre, given as coordinates or an address, and shows
+them as numbered pins with a list; a pin or row opens the place's details, and dragging the
+centre searches again there. The maps follow the host's light or
 dark theme and fill the view when the host enlarges it. Hosts without views (Claude Code, Codex CLI) get the same results as text. The view never sees the caller's API key: the tool hands it a one-hour
 map session, and the map loads its style and tiles through the server's `/map-proxy/`, which
 swaps the session for the key.

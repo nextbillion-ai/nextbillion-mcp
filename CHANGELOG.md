@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- New tool `show_places`: searches places with a free-text query (Discover, as
+  `place_search`) or by category (Browse, as `place_browse`) around a centre given as
+  coordinates or as an address (`near_address`, geocoded in the same call), and shows them on
+  an interactive NextBillion.ai map as numbered pins with a list (name, address, distance). A
+  pin or list row opens the place's details (categories, phone, website); dragging the centre
+  searches again there and tells the model. Every host gets every place with its address,
+  coordinates and distance as text. New view resource `ui://nextbillion/places-map-v1.html`
+  (light/dark, enlarged view). 32 tools.
+
 ## 0.7.3 — 2026-12-03
 
 - New tool `show_isochrone`: calculates the areas reachable from a point within up to four

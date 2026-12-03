@@ -26,6 +26,11 @@ const views = [
     name: 'isochrone-map-view',
     constant: 'ISOCHRONE_MAP_VIEW_SCRIPT',
   },
+  {
+    entry: 'apps/places-map/view.ts',
+    name: 'places-map-view',
+    constant: 'PLACES_MAP_VIEW_SCRIPT',
+  },
 ];
 
 for (const view of views) {

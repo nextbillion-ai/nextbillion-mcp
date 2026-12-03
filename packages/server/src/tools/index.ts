@@ -16,6 +16,7 @@ import { showAddress } from './maps/show-address.js';
 import { showLocation } from './maps/show-location.js';
 import { showDirections } from './maps/show-directions.js';
 import { showIsochrone } from './maps/show-isochrone.js';
+import { showPlaces } from './maps/show-places.js';
 import { getApiParameters } from './docs/get-api-parameters.js';
 import { getDocumentation } from './docs/get-documentation.js';
 import { listDocumentationTopics } from './docs/list-documentation-topics.js';
@@ -56,6 +57,7 @@ export const ALL_TOOLS: ReadonlyArray<NbTool> = [
   showLocation,
   showDirections,
   showIsochrone,
+  showPlaces,
   staticMapImage,
   staticRouteMap,
   bbox,
