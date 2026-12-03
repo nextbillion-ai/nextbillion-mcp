@@ -16,7 +16,8 @@ export const SERVER_INSTRUCTIONS =
   'geodesic geometry locally, also without sign-in; they are not road distances or travel times. ' +
   'The other tools call the NextBillion.ai API with your key and return live results such as ' +
   'geocodes, places, routes, travel-time matrices, isochrones and map images; ' +
-  'show_address, show_location, show_directions and show_isochrone also show the user an ' +
+  'show_address, show_location, show_directions, show_isochrone and show_places also show the ' +
+  'user an ' +
   'interactive map in hosts ' +
   'that support MCP Apps.';
 

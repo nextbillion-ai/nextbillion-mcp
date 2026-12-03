@@ -60,6 +60,7 @@ export interface NbMarker {
 }
 export interface NbPopup {
   setText(text: string): NbPopup;
+  setDOMContent(node: Node): NbPopup;
   setLngLat(lngLat: { lat: number; lng: number }): NbPopup;
   addTo(map: NbMapInstance): NbPopup;
   getElement(): HTMLElement;
