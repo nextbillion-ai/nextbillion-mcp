@@ -40,7 +40,6 @@ describe('show_places', () => {
     });
     expect(result.structuredContent).toEqual({
       request: { query: 'coffee', near: NEAR, radius_m: 500, limit: 10 },
-      centre: NEAR,
       places: [
         {
           id: 'here:pds:place:1',
@@ -57,7 +56,7 @@ describe('show_places', () => {
     });
     expect(text(result)).toContain('1 place for "coffee" near (1.2839, 103.8515) within 500 m:');
     expect(text(result)).toContain('1. Cafe One — 1 Raffles Place, Singapore');
-    expect(text(result)).toContain('can drag the centre');
+    expect(text(result)).toContain('The user sees these places as numbered pins');
     expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
   });
 
@@ -93,17 +92,11 @@ describe('show_places', () => {
     });
     const structured = result.structuredContent as {
       request: Record<string, unknown>;
-      centre: unknown;
       places: Array<{ distance_m?: number }>;
     };
     // The view re-sends coordinates, never the address.
     expect(structured.request.near).toEqual({ latitude: 1.28, longitude: 103.85 });
     expect(structured.request).not.toHaveProperty('near_address');
-    expect(structured.centre).toEqual({
-      latitude: 1.28,
-      longitude: 103.85,
-      label: '1 Raffles Place',
-    });
     // No distance from the API: computed from the centre (0.001° of latitude ≈ 111 m).
     expect(structured.places[0]!.distance_m).toBeGreaterThan(105);
     expect(structured.places[0]!.distance_m).toBeLessThan(115);
@@ -159,20 +152,94 @@ describe('show_places', () => {
     expect(place!.phone).toBe('1800');
   });
 
-  it('keeps a map for a centre without places, none without either', async () => {
-    const { nb } = fakeNbClient({ responses: [{ body: { items: [] } }, { body: { items: [] } }] });
-    const withCentre = await showPlaces.run({ query: 'x', near: NEAR }, nb, {
+  it('gives no map when nothing was found', async () => {
+    const { nb } = fakeNbClient({ responses: [{ body: { items: [] } }] });
+    const result = await showPlaces.run({ query: 'x', near: NEAR }, nb, {
       ui: 'yes',
       issueMapSession: () => SESSION,
     });
-    expect(text(withCentre)).toContain('No places found for "x" near (1.2839, 103.8515).');
-    expect(text(withCentre)).toContain('sees the centre');
-    expect(withCentre._meta).toBeDefined();
-    const without = await showPlaces.run({ query: 'x', country_codes: ['SGP'] }, nb, {
+    expect(text(result)).toMatch(/^No places found for "x" near \(1.2839, 103.8515\)\.\n/);
+    expect(result._meta).toBeUndefined();
+  });
+
+  it('shows given places without searching: coordinates as given, addresses geocoded', async () => {
+    const { nb, requests } = fakeNbClient({
+      responses: [
+        {
+          body: {
+            items: [
+              {
+                address: { label: '2900 Griffith St, Charlotte, NC 28203, United States' },
+                position: { lat: 35.2, lng: -80.86 },
+              },
+            ],
+          },
+        },
+        { body: { items: [] } },
+      ],
+    });
+    const given = [
+      { name: 'Main brewery', address: '2900 Griffith St, Charlotte' },
+      { name: 'Barrel Room', latitude: 35.21, longitude: -80.87 },
+      { name: 'Ghost', address: 'nowhere at all' },
+    ];
+    const result = await showPlaces.run({ places: given, country_codes: ['USA'] }, nb, {
       ui: 'yes',
       issueMapSession: () => SESSION,
     });
-    expect(without._meta).toBeUndefined();
+    // One geocode per address only; no Discover or Browse.
+    expect(requests.map((r) => r.url.pathname)).toEqual(['/geocode', '/geocode']);
+    expect(requests[0]!.url.searchParams.get('in')).toBe('countryCode:USA');
+    expect(result.structuredContent).toEqual({
+      request: { places: given },
+      places: [
+        {
+          title: 'Main brewery',
+          address: '2900 Griffith St, Charlotte, NC 28203, United States',
+          latitude: 35.2,
+          longitude: -80.86,
+        },
+        { title: 'Barrel Room', latitude: 35.21, longitude: -80.87 },
+      ],
+    });
+    expect(text(result)).toContain('2 places shown:');
+    expect(text(result)).toContain('Not found (not on the map): Ghost, nowhere at all.');
+    expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
+  });
+
+  it('keeps the other places when the geocoder rejects one address', async () => {
+    const { nb } = fakeNbClient({
+      responses: [
+        { status: 422, body: { status: 422, msg: 'cannot process' } },
+        { status: 401, body: { status: 401, msg: 'bad key' } },
+      ],
+    });
+    const result = await showPlaces.run(
+      { places: [{ address: 'weird' }, { name: 'B', latitude: 1, longitude: 2 }] },
+      nb,
+    );
+    expect((result.structuredContent as { places: unknown[] }).places).toEqual([
+      { title: 'B', latitude: 1, longitude: 2 },
+    ]);
+    expect(text(result)).toContain('Not found (not on the map): weird.');
+    await expect(showPlaces.run({ places: [{ address: 'x' }] }, nb)).rejects.toThrow();
+  });
+
+  it('checks given places', async () => {
+    const { nb, requests } = fakeNbClient({ responses: [] });
+    await expect(showPlaces.run({ places: [{ name: 'x' }] }, nb)).rejects.toThrow(
+      'give an address or latitude and longitude',
+    );
+    await expect(showPlaces.run({ places: [{ latitude: 1 }] }, nb)).rejects.toThrow(
+      'both latitude and longitude',
+    );
+    await expect(
+      showPlaces.run({ places: [{ address: 'a' }], query: 'coffee' }, nb),
+    ).rejects.toThrow('not both');
+    await expect(showPlaces.run({ places: [{ address: 'a' }], radius_m: 100 }, nb)).rejects.toThrow(
+      'apply to a search',
+    );
+    expect(requests).toHaveLength(0);
   });
 
   it('formats distances and skips places without a position', () => {

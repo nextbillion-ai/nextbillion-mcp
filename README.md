@@ -77,9 +77,9 @@ again, redraws it and tells the model about the new route; an option row under t
 the travel mode, route type, roads to avoid and departure time. `show_isochrone` shades the areas
 reachable within the given times or distances around a draggable centre, with an option row for
 mode, time or distance values and departure time. `show_places` searches places by keyword
-(Discover) or category (Browse) around a centre, given as coordinates or an address, and shows
-them as numbered pins with a list; a pin or row opens the place's details, and dragging the
-centre searches again there. The maps follow the host's light or
+(Discover) or category (Browse) around a centre, given as coordinates or an address, or takes
+places the caller already has (addresses and/or coordinates), and shows them as numbered pins
+with a list; a pin or row opens the place's details. The maps follow the host's light or
 dark theme and fill the view when the host enlarges it. Hosts without views (Claude Code, Codex CLI) get the same results as text. The view never sees the caller's API key: the tool hands it a one-hour
 map session, and the map loads its style and tiles through the server's `/map-proxy/`, which
 swaps the session for the key.
