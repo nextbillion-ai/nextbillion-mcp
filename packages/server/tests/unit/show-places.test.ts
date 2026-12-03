@@ -207,6 +207,24 @@ describe('show_places', () => {
     expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
   });
 
+  it('keeps the other places when the geocoder rejects one address', async () => {
+    const { nb } = fakeNbClient({
+      responses: [
+        { status: 422, body: { status: 422, msg: 'cannot process' } },
+        { status: 401, body: { status: 401, msg: 'bad key' } },
+      ],
+    });
+    const result = await showPlaces.run(
+      { places: [{ address: 'weird' }, { name: 'B', latitude: 1, longitude: 2 }] },
+      nb,
+    );
+    expect((result.structuredContent as { places: unknown[] }).places).toEqual([
+      { title: 'B', latitude: 1, longitude: 2 },
+    ]);
+    expect(text(result)).toContain('Not found (not on the map): weird.');
+    await expect(showPlaces.run({ places: [{ address: 'x' }] }, nb)).rejects.toThrow();
+  });
+
   it('checks given places', async () => {
     const { nb, requests } = fakeNbClient({ responses: [] });
     await expect(showPlaces.run({ places: [{ name: 'x' }] }, nb)).rejects.toThrow(

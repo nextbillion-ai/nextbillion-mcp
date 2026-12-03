@@ -3,6 +3,7 @@ import { MAP_SESSION_META_KEY } from '../../apps/location-map.js';
 import { PLACES_MAP_URI } from '../../apps/places-map.js';
 import { distance } from '../../geo/measure.js';
 import type { NbClient } from '../../nbclient/client.js';
+import { NbApiError } from '../../nbclient/errors.js';
 import { placeBrowse } from '../places/place-browse.js';
 import {
   CoordinateSchema,
@@ -343,15 +344,25 @@ async function showGiven(
       let longitude = p.longitude;
       let address = p.address;
       if (latitude === undefined || longitude === undefined) {
-        const response = await nb.getJson<{ items?: unknown[] }>('/geocode', {
-          q: p.address,
-          ...placesFilterQuery({
-            near,
-            country_codes: args.country_codes,
-            language: args.language,
-            limit: 1,
-          }),
-        });
+        let response: { items?: unknown[] };
+        try {
+          response = await nb.getJson<{ items?: unknown[] }>('/geocode', {
+            q: p.address,
+            ...placesFilterQuery({
+              near,
+              country_codes: args.country_codes,
+              language: args.language,
+              limit: 1,
+            }),
+          });
+        } catch (error) {
+          // An address the geocoder rejects (400) or cannot process (422) is one place not
+          // found; the others still show. Key, quota and server errors fail the call.
+          if (error instanceof NbApiError && (error.status === 400 || error.status === 422)) {
+            return undefined;
+          }
+          throw error;
+        }
         const top = toPlaces(response.items)[0];
         if (!top) return undefined;
         latitude = top.latitude;
