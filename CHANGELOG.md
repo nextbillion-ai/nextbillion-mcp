@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `show_places` takes `places`: places the caller already has (name with an address and/or
+  coordinates, up to 20) are shown as given, without a search; addresses are geocoded
+  (`country_codes` and `near` steer it) and the ones not found are listed in the text. The
+  description tells the model not to search again for places it already has (e.g. from a
+  website). Exactly one of `query`, `categories` or `places`.
+- Places map: no centre marker any more (it covered the nearest place), so no dragging the
+  centre and no radius circle; the map shows the numbered places only.
 - Map views connect to the host at once: the NextBillion.ai Web SDK now loads in the
   background (async, stylesheet after the view's script) and the map is drawn when it
   arrives. Before, the page downloaded the SDK before its own script ran, so a slow SDK

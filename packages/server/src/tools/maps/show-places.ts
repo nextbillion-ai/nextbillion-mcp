@@ -11,7 +11,14 @@ import {
   placesFilterQuery,
   type Coordinate,
 } from '../shared/geo.js';
-import { READ_ONLY, textResult, ToolInputError, type NbTool } from '../types.js';
+import {
+  READ_ONLY,
+  textResult,
+  ToolInputError,
+  type NbTool,
+  type ToolContext,
+  type ToolResult,
+} from '../types.js';
 import { toPlaces } from './map-view.js';
 
 const DEFAULT_LIMIT = 10;
@@ -28,6 +35,25 @@ const Schema = z.strictObject({
     .optional()
     .describe(
       'Instead of a query: category names or ids to browse, e.g. ["restaurant"] (uses Browse)',
+    ),
+  places: z
+    .array(
+      z.strictObject({
+        name: z.string().min(1).optional().describe('Name to show, e.g. "Triple C Brewing"'),
+        address: z
+          .string()
+          .min(1)
+          .optional()
+          .describe('Postal address; geocoded when no coordinates are given'),
+        latitude: z.number().min(-90).max(90).optional(),
+        longitude: z.number().min(-180).max(180).optional(),
+      }),
+    )
+    .min(1)
+    .max(MAX_LIMIT)
+    .optional()
+    .describe(
+      `Instead of searching: places already known (e.g. from a website or an earlier answer) to show as they are, each with an address and/or latitude+longitude (max ${MAX_LIMIT})`,
     ),
   near: CoordinateSchema.optional().describe('Centre of the search'),
   near_address: z
@@ -158,18 +184,20 @@ export const showPlaces: NbTool<typeof Schema> = {
   name: 'show_places',
   title: 'Show Places on Map',
   description:
-    'Search for places, points of interest and businesses and show them to the user on an ' +
-    'interactive NextBillion.ai map as numbered pins with a list (name, address, distance); ' +
-    'the user can click one for details or drag the centre to search again there. Give either ' +
-    'a free-text query (e.g. "coffee", searched with Discover like place_search) or ' +
-    'categories (browsed like place_browse), and a centre: near coordinates, or near_address ' +
-    'to geocode an address in the same call (no separate geocode_forward needed). Returns ' +
-    'every place with its address, coordinates and distance as text in every host. Use ' +
-    'place_search or place_browse for results without a map. Parameters: query or ' +
-    'categories (one of them); near {latitude, longitude} or near_address (recommended); ' +
-    `optional radius_m, country_codes, limit (1-${MAX_LIMIT}, default ${DEFAULT_LIMIT}), ` +
-    'language. Example: {"query": "coffee", "near_address": "1 Raffles Place, Singapore", ' +
-    '"radius_m": 1000}',
+    'Show places to the user on an interactive NextBillion.ai map as numbered pins with a ' +
+    'list (name, address, distance); the user can click one for details. Either search - a ' +
+    'free-text query (e.g. "coffee", via Discover like place_search) or categories (like ' +
+    'place_browse) around near coordinates or near_address (geocoded in the same call) - or, ' +
+    'when the places are already known (from a website, the user or an earlier answer), pass ' +
+    'them as places to show them as given: do not search again for places you already have. ' +
+    'Returns every place with address and coordinates as text in every host. For results ' +
+    'without a map use place_search or place_browse. Parameters: exactly one of query, ' +
+    `categories or places [{name, address, latitude, longitude}] (max ${MAX_LIMIT}; address ` +
+    'and/or latitude+longitude each); for a search near {latitude, longitude} or near_address ' +
+    `(recommended), optional radius_m, limit (1-${MAX_LIMIT}, default ${DEFAULT_LIMIT}); ` +
+    'optional country_codes (also for geocoding addresses), language. Example: ' +
+    '{"query": "coffee", "near_address": "1 Raffles Place, Singapore", "radius_m": 1000}; or ' +
+    '{"places": [{"name": "Triple C Brewing", "address": "2900 Griffith St, Charlotte, NC"}]}',
   inputSchema: Schema,
   annotations: READ_ONLY,
   docs: [
@@ -178,6 +206,7 @@ export const showPlaces: NbTool<typeof Schema> = {
   ],
   uiResourceUri: PLACES_MAP_URI,
   async run(args: Args, nb, context) {
+    if (args.places) return showGiven(args, nb, context);
     const query = args.query?.trim() || undefined;
     if (query && args.categories?.length) {
       throw new ToolInputError(
@@ -186,7 +215,7 @@ export const showPlaces: NbTool<typeof Schema> = {
     }
     if (!query && !args.categories?.length) {
       throw new ToolInputError(
-        'Provide `query` (what to search for) or `categories` (what to browse).',
+        'Provide `query` (what to search for), `categories` (what to browse) or `places` (what to show).',
       );
     }
     if (args.near && args.near_address) {
@@ -204,7 +233,7 @@ export const showPlaces: NbTool<typeof Schema> = {
       near = centre.coordinate;
       centreLabel = centre.label;
     }
-    // The request as the view re-sends it after the centre moves: always coordinates.
+    // The request as searched: always coordinates.
     const { near_address: _address, ...rest } = args;
     const request: Args = {
       ...rest,
@@ -240,40 +269,125 @@ export const showPlaces: NbTool<typeof Schema> = {
       lines.push(`No places found for ${what}${where}.`);
     } else {
       lines.push(`${places.length} place${places.length === 1 ? '' : 's'} for ${what}${where}:`);
-      places.forEach((p, i) => {
-        const details = [
-          p.address,
-          `(${p.latitude}, ${p.longitude})`,
-          p.distance_m !== undefined ? formatDistance(p.distance_m) : undefined,
-          p.categories?.length ? p.categories.join(', ') : undefined,
-          p.phone,
-          p.website,
-        ].filter(Boolean);
-        lines.push(`${i + 1}. ${p.title} — ${details.join(' · ')}`);
-      });
+      places.forEach((p, i) => lines.push(placeLine(p, i)));
     }
-    const ui = context?.ui ?? 'unknown';
-    if (ui === 'yes' && places.length > 0) {
-      lines.push(
-        near
-          ? 'The user sees these places as numbered pins on an interactive map and can drag the centre to search again there.'
-          : 'The user sees these places as numbered pins on an interactive map.',
-      );
-    } else if (ui === 'yes' && near) {
-      lines.push('The user sees the centre on an interactive map and can drag it to search again.');
-    }
-
-    const result = textResult(lines.join('\n'), {
-      request,
-      ...(near ? { centre: { ...near, ...(centreLabel ? { label: centreLabel } : {}) } } : {}),
-      places,
-    });
-    // As in map-view.ts: the map session goes in _meta (to the view, not the model), withheld
-    // only from hosts that declared capabilities without MCP Apps. A centre with no places
-    // still gets a map, so the user can drag it somewhere else.
-    if ((places.length > 0 || near) && ui !== 'no' && context?.issueMapSession) {
-      result._meta = { [MAP_SESSION_META_KEY]: context.issueMapSession() };
-    }
-    return result;
+    return placesResult(lines, request, places, context);
   },
 };
+
+/**
+ * The result of both modes: text for the model, `{request, places}` for the view, and a map
+ * session in `_meta` when there is something to show. As in map-view.ts, the session goes
+ * to the view, not the model, and is withheld only from hosts that declared capabilities
+ * without MCP Apps.
+ */
+function placesResult(
+  lines: string[],
+  request: unknown,
+  places: FoundPlace[],
+  context: ToolContext | undefined,
+): ToolResult {
+  const ui = context?.ui ?? 'unknown';
+  if (ui === 'yes' && places.length > 0) {
+    lines.push('The user sees these places as numbered pins on an interactive map.');
+  }
+  const result = textResult(lines.join('\n'), { request, places });
+  if (places.length > 0 && ui !== 'no' && context?.issueMapSession) {
+    result._meta = { [MAP_SESSION_META_KEY]: context.issueMapSession() };
+  }
+  return result;
+}
+
+function placeLine(p: FoundPlace, index: number): string {
+  const details = [
+    p.address,
+    `(${p.latitude}, ${p.longitude})`,
+    p.distance_m !== undefined ? formatDistance(p.distance_m) : undefined,
+    p.categories?.length ? p.categories.join(', ') : undefined,
+    p.phone,
+    p.website,
+  ].filter(Boolean);
+  return `${index + 1}. ${p.title} — ${details.join(' · ')}`;
+}
+
+/** Shows places the caller already has: coordinates as given, addresses geocoded. */
+async function showGiven(
+  args: Args,
+  nb: NbClient,
+  context: ToolContext | undefined,
+): Promise<ToolResult> {
+  if (args.query || args.categories?.length) {
+    throw new ToolInputError(
+      'Provide `places` (to show as given) or `query`/`categories` (to search), not both.',
+    );
+  }
+  if (args.near_address || args.radius_m !== undefined || args.limit !== undefined) {
+    throw new ToolInputError(
+      '`near_address`, `radius_m` and `limit` apply to a search; with `places` only `near` (for distances), `country_codes` and `language` are used.',
+    );
+  }
+  const given = args.places!;
+  given.forEach((p, i) => {
+    const coords = p.latitude !== undefined || p.longitude !== undefined;
+    if (coords && (p.latitude === undefined || p.longitude === undefined)) {
+      throw new ToolInputError(`places[${i}]: give both latitude and longitude, or neither.`);
+    }
+    if (!coords && !p.address) {
+      throw new ToolInputError(`places[${i}]: give an address or latitude and longitude.`);
+    }
+  });
+  const near = args.near;
+  const resolved = await Promise.all(
+    given.map(async (p): Promise<FoundPlace | undefined> => {
+      let latitude = p.latitude;
+      let longitude = p.longitude;
+      let address = p.address;
+      if (latitude === undefined || longitude === undefined) {
+        const response = await nb.getJson<{ items?: unknown[] }>('/geocode', {
+          q: p.address,
+          ...placesFilterQuery({
+            near,
+            country_codes: args.country_codes,
+            language: args.language,
+            limit: 1,
+          }),
+        });
+        const top = toPlaces(response.items)[0];
+        if (!top) return undefined;
+        latitude = top.latitude;
+        longitude = top.longitude;
+        // The caller's wording, completed by the geocoder's full address when it adds detail.
+        address = top.label;
+      }
+      const title = p.name ?? address ?? `${latitude}, ${longitude}`;
+      return {
+        title,
+        ...(address && address !== title ? { address } : {}),
+        latitude,
+        longitude,
+        ...(near
+          ? {
+              distance_m: Math.round(
+                distance([near.longitude, near.latitude], [longitude, latitude]),
+              ),
+            }
+          : {}),
+      };
+    }),
+  );
+  const places = resolved.filter((p): p is FoundPlace => p !== undefined);
+  const missing = given.filter((_, i) => resolved[i] === undefined);
+
+  const lines: string[] = [];
+  if (places.length === 0) lines.push('None of the given places could be located.');
+  else {
+    lines.push(`${places.length} place${places.length === 1 ? '' : 's'} shown:`);
+    places.forEach((p, i) => lines.push(placeLine(p, i)));
+  }
+  if (missing.length > 0) {
+    lines.push(
+      `Not found (not on the map): ${missing.map((p) => `${p.name ? `${p.name}, ` : ''}${p.address}`).join('; ')}.`,
+    );
+  }
+  return placesResult(lines, { places: given }, places, context);
+}
