@@ -85,6 +85,8 @@ style.textContent = `
   .nb-detail .nb-hint { display: block; }
   .nb-detail a { color: inherit; }
   #list .nb-dist { color: var(--nb-muted); }
+  /* Block, so a wrapped row keeps its number next to the first line. */
+  #list .nb-item { display: block; text-align: left; }
 `;
 document.head.appendChild(style);
 
@@ -101,6 +103,8 @@ let current:
 let theme: Theme = 'light';
 let request: PlacesRequest | undefined;
 let shown: Place[] = [];
+/** Whether the current map style has loaded (layers can be added). */
+let styleReady = false;
 /** Increases with every search, so a slow one cannot overwrite a newer one. */
 let searchSeq = 0;
 
@@ -235,6 +239,7 @@ function render(result: PlacesResult, session: MapSession | undefined): void {
   hideStatus();
   current?.map.remove();
   current = undefined;
+  styleReady = false;
   summaryEl.textContent = summaryText(result);
   renderList(result.places);
 
@@ -295,7 +300,10 @@ function drawMap(nb: NbSdk, session: MapSession, result: PlacesResult): void {
     throw error;
   }
   // Fires for the first style and again after every theme switch (setStyle drops layers).
-  map.on('style.load', () => drawRadius());
+  map.on('style.load', () => {
+    styleReady = true;
+    drawRadius();
+  });
   map.on('load', () => refit());
   map.on('error', () => {
     if (current && Date.now() / 1000 >= current.session.expiresAt) {
@@ -366,7 +374,8 @@ function drawRadius(): void {
     return;
   }
   // While a style is loading the SDK throws on style access; style.load draws it then.
-  if (!map.isStyleLoaded()) return;
+  // (Not isStyleLoaded(): that stays false while tiles load, even after style.load.)
+  if (!styleReady) return;
   // Below the first label layer, so place and street names stay readable on top.
   const firstSymbol = map.getStyle()?.layers?.find((l) => l.type === 'symbol')?.id;
   map.addSource(RADIUS_SOURCE, { type: 'geojson', data });
@@ -434,6 +443,7 @@ function setTheme(next: Theme): void {
   const session = current.session;
   if (styleFor(session, before) !== styleFor(session, next)) {
     // No style diff: a full style load cancels a still-pending one; style.load redraws.
+    styleReady = false;
     current.map.setStyle(styleFor(session, next), { diff: false });
   } else {
     drawRadius();

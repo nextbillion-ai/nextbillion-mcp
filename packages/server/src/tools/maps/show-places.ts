@@ -36,9 +36,11 @@ const Schema = z.strictObject({
     .optional()
     .describe('Instead of `near`: an address or place name used as the centre (geocoded first)'),
   radius_m: PlacesFilterShape.radius_m.describe(
-    'Only places within this radius in meters of the centre (needs `near` or `near_address`; not with `country_codes`)',
+    'Only places within this radius in meters of the centre (needs `near` or `near_address`)',
   ),
-  country_codes: CountryCodesSchema.optional(),
+  country_codes: CountryCodesSchema.optional().describe(
+    'Countries (ISO 3166-1 alpha-3) to search in and to geocode `near_address` in; with `radius_m` only the geocoding uses them. Recommended with `near_address`.',
+  ),
   limit: z
     .number()
     .int()
@@ -106,10 +108,17 @@ export function toFoundPlaces(items: unknown, centre: Coordinate | undefined): F
       firstContact(item.contacts, 'mobile') ??
       firstContact(item.contacts, 'tollFree');
     const website = firstContact(item.contacts, 'www');
+    // Places labels repeat the name first ("Cafe One, 1 Raffles Place, ..."): drop it.
+    const shortAddress =
+      typeof address === 'string' && address.startsWith(`${title}, `)
+        ? address.slice(title.length + 2)
+        : address;
     places.push({
       ...(typeof item.id === 'string' ? { id: item.id } : {}),
       title,
-      ...(typeof address === 'string' && address !== title ? { address } : {}),
+      ...(typeof shortAddress === 'string' && shortAddress && shortAddress !== title
+        ? { address: shortAddress }
+        : {}),
       latitude: position.lat,
       longitude: position.lng,
       ...(distanceM !== undefined ? { distance_m: distanceM } : {}),
@@ -187,11 +196,6 @@ export const showPlaces: NbTool<typeof Schema> = {
     if (args.radius_m !== undefined && !args.near && !args.near_address) {
       throw new ToolInputError('`radius_m` requires `near` or `near_address` as the centre.');
     }
-    if (args.radius_m !== undefined && args.country_codes) {
-      throw new ToolInputError(
-        'Use either `radius_m` or `country_codes` to limit the search, not both.',
-      );
-    }
 
     let centreLabel: string | undefined;
     let near = args.near;
@@ -212,7 +216,9 @@ export const showPlaces: NbTool<typeof Schema> = {
     const filter = placesFilterQuery({
       near,
       radius_m: request.radius_m,
-      country_codes: request.country_codes,
+      // The search takes one area filter: a radius is the narrower one. The countries still
+      // steer geocoding of near_address (an address alone may match in another country).
+      country_codes: request.radius_m === undefined ? request.country_codes : undefined,
       language: request.language,
       limit: request.limit,
     });

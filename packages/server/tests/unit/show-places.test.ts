@@ -45,7 +45,7 @@ describe('show_places', () => {
         {
           id: 'here:pds:place:1',
           title: 'Cafe One',
-          address: 'Cafe One, 1 Raffles Place, Singapore',
+          address: '1 Raffles Place, Singapore',
           latitude: 1.2845,
           longitude: 103.8512,
           distance_m: 72,
@@ -56,7 +56,7 @@ describe('show_places', () => {
       ],
     });
     expect(text(result)).toContain('1 place for "coffee" near (1.2839, 103.8515) within 500 m:');
-    expect(text(result)).toContain('1. Cafe One — Cafe One, 1 Raffles Place, Singapore');
+    expect(text(result)).toContain('1. Cafe One — 1 Raffles Place, Singapore');
     expect(text(result)).toContain('can drag the centre');
     expect(result._meta).toEqual({ 'ai.nextbillion/mapSession': SESSION });
   });
@@ -128,15 +128,27 @@ describe('show_places', () => {
     expect(showPlaces.inputSchema.safeParse({ query: 'a', limit: 21 }).success).toBe(false);
   });
 
-  it('rejects conflicting filters before geocoding', async () => {
+  it('rejects a radius without a centre before any request', async () => {
     const { nb, requests } = fakeNbClient({ responses: [] });
-    await expect(
-      showPlaces.run({ query: 'a', near_address: 'x', radius_m: 500, country_codes: ['SGP'] }, nb),
-    ).rejects.toThrow('not both');
     await expect(showPlaces.run({ query: 'a', radius_m: 500 }, nb)).rejects.toThrow(
       'requires `near` or `near_address`',
     );
     expect(requests).toHaveLength(0);
+  });
+
+  it('with a radius, uses the countries only to geocode near_address', async () => {
+    const { nb, requests } = fakeNbClient({
+      responses: [
+        { body: { items: [{ title: 'A', position: { lat: 1.28, lng: 103.85 } }] } },
+        { body: { items: [] } },
+      ],
+    });
+    await showPlaces.run(
+      { query: 'coffee', near_address: '1 Raffles Place', radius_m: 500, country_codes: ['SGP'] },
+      nb,
+    );
+    expect(requests[0]!.url.searchParams.get('in')).toBe('countryCode:SGP');
+    expect(requests[1]!.url.searchParams.get('in')).toBe('circle:1.28,103.85;r=500');
   });
 
   it('falls back to a toll-free number', () => {
