@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.5 — 2026-12-03
 
 - `show_places` takes `places`: places the caller already has (name with an address and/or
   coordinates, up to 20) are shown as given, without a search; addresses are geocoded
