@@ -36,7 +36,7 @@ const Schema = z.strictObject({
     .optional()
     .describe('Instead of `near`: an address or place name used as the centre (geocoded first)'),
   radius_m: PlacesFilterShape.radius_m.describe(
-    'Only places within this radius in meters of the centre',
+    'Only places within this radius in meters of the centre (needs `near` or `near_address`; not with `country_codes`)',
   ),
   country_codes: CountryCodesSchema.optional(),
   limit: z
@@ -101,7 +101,10 @@ export function toFoundPlaces(items: unknown, centre: Coordinate | undefined): F
         distance([centre.longitude, centre.latitude], [position.lng, position.lat]),
       );
     }
-    const phone = firstContact(item.contacts, 'phone') ?? firstContact(item.contacts, 'mobile');
+    const phone =
+      firstContact(item.contacts, 'phone') ??
+      firstContact(item.contacts, 'mobile') ??
+      firstContact(item.contacts, 'tollFree');
     const website = firstContact(item.contacts, 'www');
     places.push({
       ...(typeof item.id === 'string' ? { id: item.id } : {}),
@@ -179,6 +182,15 @@ export const showPlaces: NbTool<typeof Schema> = {
     }
     if (args.near && args.near_address) {
       throw new ToolInputError('Provide either `near` or `near_address`, not both.');
+    }
+    // Checked before geocoding, so a request the search would reject costs no API call.
+    if (args.radius_m !== undefined && !args.near && !args.near_address) {
+      throw new ToolInputError('`radius_m` requires `near` or `near_address` as the centre.');
+    }
+    if (args.radius_m !== undefined && args.country_codes) {
+      throw new ToolInputError(
+        'Use either `radius_m` or `country_codes` to limit the search, not both.',
+      );
     }
 
     let centreLabel: string | undefined;

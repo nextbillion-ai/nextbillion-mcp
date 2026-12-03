@@ -41,6 +41,7 @@ export interface NbMapInstance {
   remove(): void;
   resize(): void;
   getStyle(): { layers?: Array<{ id: string; type: string }> } | undefined;
+  isStyleLoaded(): boolean;
   getSource(id: string): { setData(data: unknown): void } | undefined;
   addSource(id: string, source: Record<string, unknown>): void;
   addLayer(layer: Record<string, unknown>, beforeId?: string): void;

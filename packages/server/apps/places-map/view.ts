@@ -168,6 +168,26 @@ function select(index: number): void {
   });
 }
 
+/**
+ * A website as an http(s) URL: as given with a scheme, or with https:// added to a bare
+ * domain (Places returns e.g. "www.example.com/"). Anything else: none (shown as text).
+ */
+function websiteUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const candidate = /^https?:\/\//i.test(value)
+    ? value
+    : /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(value)
+      ? `https://${value}`
+      : undefined;
+  if (!candidate) return undefined;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The details popup of a place: name, categories, address, distance, phone, website. */
 function detailNode(p: Place, index: number): HTMLElement {
   const box = document.createElement('div');
@@ -186,18 +206,19 @@ function detailNode(p: Place, index: number): HTMLElement {
   if (p.distance_m !== undefined)
     line(`${formatDistance(p.distance_m)} from the centre`, 'nb-hint');
   if (p.phone) line(p.phone);
-  if (p.website && /^https?:\/\//i.test(p.website)) {
+  const url = websiteUrl(p.website);
+  if (url) {
     const row = document.createElement('div');
     const link = document.createElement('a');
-    link.href = p.website;
-    link.textContent = p.website.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+    link.href = url;
+    link.textContent = url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     // The view runs in a sandboxed iframe: the host opens links when it can.
     link.addEventListener('click', (event) => {
       if (!app.getHostCapabilities()?.openLinks) return;
       event.preventDefault();
-      void app.openLink({ url: p.website! }).catch((error: unknown) => console.error(error));
+      void app.openLink({ url }).catch((error: unknown) => console.error(error));
     });
     row.append(link);
     box.append(row);
@@ -257,7 +278,11 @@ function drawMap(nb: NbSdk, session: MapSession, result: PlacesResult): void {
         .setPopup(label)
         .addTo(map);
       marker.on('drag', () => drawRadius());
-      marker.on('dragend', () => void onDragEnd(marker.getLngLat()));
+      marker.on('dragend', () => {
+        // The geocoded address named the old spot only.
+        label.setText('Centre');
+        void onDragEnd(marker.getLngLat());
+      });
       // Above the numbered pins, so it can always be grabbed.
       marker.getElement().style.zIndex = '3';
       centre = marker;
@@ -340,7 +365,8 @@ function drawRadius(): void {
     map.setPaintProperty(RADIUS_LINE, 'line-color', color);
     return;
   }
-  if (!map.getStyle()) return;
+  // While a style is loading the SDK throws on style access; style.load draws it then.
+  if (!map.isStyleLoaded()) return;
   // Below the first label layer, so place and street names stay readable on top.
   const firstSymbol = map.getStyle()?.layers?.find((l) => l.type === 'symbol')?.id;
   map.addSource(RADIUS_SOURCE, { type: 'geojson', data });

@@ -128,6 +128,25 @@ describe('show_places', () => {
     expect(showPlaces.inputSchema.safeParse({ query: 'a', limit: 21 }).success).toBe(false);
   });
 
+  it('rejects conflicting filters before geocoding', async () => {
+    const { nb, requests } = fakeNbClient({ responses: [] });
+    await expect(
+      showPlaces.run({ query: 'a', near_address: 'x', radius_m: 500, country_codes: ['SGP'] }, nb),
+    ).rejects.toThrow('not both');
+    await expect(showPlaces.run({ query: 'a', radius_m: 500 }, nb)).rejects.toThrow(
+      'requires `near` or `near_address`',
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  it('falls back to a toll-free number', () => {
+    const [place] = toFoundPlaces(
+      [{ title: 'x', position: { lat: 1, lng: 2 }, contacts: [{ tollFree: [{ value: '1800' }] }] }],
+      undefined,
+    );
+    expect(place!.phone).toBe('1800');
+  });
+
   it('keeps a map for a centre without places, none without either', async () => {
     const { nb } = fakeNbClient({ responses: [{ body: { items: [] } }, { body: { items: [] } }] });
     const withCentre = await showPlaces.run({ query: 'x', near: NEAR }, nb, {
