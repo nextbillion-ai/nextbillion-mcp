@@ -106,8 +106,8 @@ function roleOf(header: string): Role | undefined {
   const h = header.toLowerCase().replace(/[`*]/g, '').trim();
   if (/^(name|field|parameter|param|property|key|attribute)s?$/.test(h)) return 'name';
   if (h === 'required') return 'required';
-  if (/^format/.test(h)) return 'format';
-  if (/^type/.test(h)) return 'type';
+  if (h.startsWith('format')) return 'format';
+  if (h.startsWith('type')) return 'type';
   if (h === 'description' || h === 'details') return 'description';
   if (h === 'default') return 'default';
   if (h === 'location') return 'location';
@@ -278,7 +278,7 @@ export function extractParameters(page: PageRecord, markdown: string): Parameter
       for (const row of table.rows) {
         const name = code(row[col('name')] ?? '');
         // `[].q` names the field of each array element in a JSON-array request body.
-        if (!/^(\[\]\.)?[A-Za-z_][\w.\-\[\]]*$/.test(name)) continue;
+        if (!/^(\[\]\.)?[A-Za-z_][\w.\-[\]]*$/.test(name)) continue;
         const format = col('format') !== -1 ? parseFormat(row[col('format')]!) : {};
         const typeCell = col('type') !== -1 ? clean(row[col('type')]!) : '';
         let type = format.type ?? (typeCell ? code(typeCell).toLowerCase() : null);

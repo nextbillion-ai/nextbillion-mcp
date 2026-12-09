@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { CoordinateSchema } from '../shared/geo.js';
+import { coordText, CoordinateSchema, textOf } from '../shared/geo.js';
 import { READ_ONLY, textResult, ToolInputError, type NbTool } from '../types.js';
 
 const Schema = z.strictObject({
@@ -23,10 +23,6 @@ const Schema = z.strictObject({
       'Return the boundary polygon in GeoJSON format instead of the default point-list format',
     ),
 });
-
-const SUPPORTED_COUNTRIES =
-  'USA, India, UK, Netherlands, Austria, Germany, Indonesia, France, Singapore, Philippines, ' +
-  'Canada, Australia, New Zealand, Italy, Brazil, Mexico, Spain';
 
 export const postcodeLookup: NbTool<typeof Schema> = {
   name: 'postcode_lookup',
@@ -66,10 +62,11 @@ export const postcodeLookup: NbTool<typeof Schema> = {
     );
     const places = (response as { places?: Array<Record<string, unknown>> }).places;
     const place = Array.isArray(places) ? places[0] : undefined;
-    const geopoint = place?.geopoint as Record<string, unknown> | undefined;
+    const where = textOf(place?.address) || textOf(place?.country);
+    const centroid = coordText(place?.geopoint);
     const summary = place
-      ? `Postal code ${place.postalCode} (${place.address ?? place.country}), centroid ` +
-        `(${geopoint?.lat}, ${geopoint?.lng}), boundary included in structured content.`
+      ? `Postal code ${textOf(place.postalCode, '?')}${where && ` (${where})`}` +
+        `${centroid && `, centroid ${centroid}`}, boundary included in structured content.`
       : 'No postal code found.';
     return textResult(summary, response);
   },

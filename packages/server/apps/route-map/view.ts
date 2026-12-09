@@ -31,6 +31,7 @@ import {
   routeOptionsOf,
   type OptionValues,
   type RouteOptions,
+  valueText,
 } from '../shared/controls.js';
 
 interface Coordinate {
@@ -478,7 +479,7 @@ async function onOptionsChange(patch: OptionValues): Promise<void> {
       if (key === 'departure_time' && typeof value === 'number') {
         return `departure_time to ${value} (${new Date(value * 1000).toISOString()})`;
       }
-      return `${key} to ${String(value)}`;
+      return `${key} to ${valueText(value)}`;
     })
     .join(', ');
   await recalculate(next, `changed ${changed} on the route map`);
@@ -586,10 +587,7 @@ async function recalculate(next: RouteRequest, what: string): Promise<void> {
 function optionsText(req: RouteRequest): string {
   const parts = Object.entries(req)
     .filter(([key]) => !['origin', 'destination', 'waypoints'].includes(key))
-    .map(
-      ([key, value]) =>
-        `${key}=${Array.isArray(value) ? value.join('|') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`,
-    );
+    .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join('|') : valueText(value)}`);
   return parts.length ? parts.join(', ') : 'defaults';
 }
 

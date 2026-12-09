@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Text summaries of `geocode_batch`, `postcode_lookup`, `search_along_route` and the place
+  tools no longer print "undefined" or "[object Object]" when the API leaves a field out or
+  returns it in another shape; the missing part is omitted.
+
 ## 0.7.5 — 2026-12-03
 
 - `show_places` takes `places`: places the caller already has (name with an address and/or

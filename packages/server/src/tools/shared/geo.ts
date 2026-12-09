@@ -115,14 +115,24 @@ export function placesFilterQuery(
 }
 
 /** Compact text summary of a Places `{items: [...]}` response for the model. */
+/** A string or number from an API response as text; anything else (missing, object) as `fallback`. */
+export function textOf(value: unknown, fallback = ''): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : fallback;
+}
+
+/** "(lat, lng)" of an API position object, or '' when it has no numeric lat/lng. */
+export function coordText(position: unknown): string {
+  const p = position as { lat?: unknown; lng?: unknown } | undefined;
+  return typeof p?.lat === 'number' && typeof p.lng === 'number' ? `(${p.lat}, ${p.lng})` : '';
+}
+
 export function summarizePlaces(response: unknown, noun = 'result'): string {
   const items = (response as { items?: Array<Record<string, unknown>> })?.items;
   if (!Array.isArray(items) || items.length === 0) return `No ${noun}s found.`;
   const lines = items.slice(0, 5).map((item, index) => {
     const address = item.address as Record<string, unknown> | undefined;
-    const position = item.position as Record<string, unknown> | undefined;
-    const label = (address?.label as string) ?? (item.title as string) ?? 'unknown';
-    const coords = position ? ` (${position.lat}, ${position.lng})` : '';
+    const label = textOf(address?.label) || textOf(item.title, 'unknown');
+    const coords = coordText(item.position) && ` ${coordText(item.position)}`;
     return `${index + 1}. ${label}${coords}`;
   });
   const more = items.length > 5 ? `\n…and ${items.length - 5} more.` : '';

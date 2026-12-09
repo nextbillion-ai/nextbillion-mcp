@@ -11,7 +11,6 @@ import {
   PointSchema,
   formatDistance,
   geometryInput,
-  round,
   toLatLng,
 } from './shared.js';
 

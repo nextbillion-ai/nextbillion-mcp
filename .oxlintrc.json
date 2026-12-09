@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error"
+  },
+  "overrides": [
+    {
+      "files": ["packages/server/tests/**"],
+      "rules": { "typescript/no-base-to-string": "off" }
+    }
+  ],
+  "ignorePatterns": ["**/dist/**", "**/src/apps/generated/**"]
+}

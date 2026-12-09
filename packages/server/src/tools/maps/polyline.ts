@@ -61,7 +61,7 @@ export function encodePolyline(points: Coordinate[]): string {
 /** Douglas-Peucker simplification with the tolerance in approximate meters. */
 export function simplifyPoints(points: Coordinate[], toleranceMeters: number): Coordinate[] {
   if (points.length <= 2 || toleranceMeters <= 0) return points;
-  const keep = new Array<boolean>(points.length).fill(false);
+  const keep = Array.from({ length: points.length }, () => false);
   keep[0] = keep[points.length - 1] = true;
   const stack: Array<[number, number]> = [[0, points.length - 1]];
   while (stack.length > 0) {

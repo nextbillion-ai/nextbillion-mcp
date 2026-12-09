@@ -1,5 +1,11 @@
 import * as z from 'zod/v4';
-import { placesFilterQuery, PlacesFilterShape, PlaceTypesSchema } from '../shared/geo.js';
+import {
+  coordText,
+  placesFilterQuery,
+  PlacesFilterShape,
+  PlaceTypesSchema,
+  textOf,
+} from '../shared/geo.js';
 import { READ_ONLY, textResult, type NbTool } from '../types.js';
 
 const BatchQuerySchema = z.strictObject({
@@ -56,9 +62,10 @@ export const geocodeBatch: NbTool<typeof Schema> = {
       const items = (set as { items?: Array<Record<string, unknown>> })?.items ?? [];
       const top = items[0];
       const address = top?.address as Record<string, unknown> | undefined;
-      const position = top?.position as Record<string, unknown> | undefined;
       const summary = top
-        ? `${(address?.label as string) ?? top.title} (${position?.lat}, ${position?.lng})`
+        ? [textOf(address?.label) || textOf(top.title, 'unnamed'), coordText(top.position)]
+            .filter(Boolean)
+            .join(' ')
         : 'no match';
       return `${index + 1}. "${args.queries[index]?.query}" → ${summary}${items.length > 1 ? ` [+${items.length - 1} more]` : ''}`;
     });

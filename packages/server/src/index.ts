@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
 import { ConfigError, loadHttpConfig } from './config.js';
-import { buildServer, SERVER_NAME } from './core/server.js';
+import { SERVER_NAME } from './core/server.js';
 import {
   configureDocsIndex,
   docsIndexInfo,

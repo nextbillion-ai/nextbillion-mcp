@@ -100,7 +100,7 @@ export class ClientResolver {
         displayHost: typeof payload.cn === 'string' ? payload.cn : 'a registered application',
       };
     }
-    if (!/^https:\/\//.test(clientId)) {
+    if (!clientId.startsWith('https://')) {
       throw new ClientError(
         'invalid_client',
         'client_id must be an https:// metadata URL or a registered id',
