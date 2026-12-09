@@ -32,16 +32,16 @@
     "docs:build-index": "tsx scripts/docs/build-index.ts"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.3.1",
+    "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/ext-apps": "^2.1.0",
-    "@modelcontextprotocol/server": "^2.3.1",
-    "@types/node": "^24.0.0",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@types/node": "^24.19.4",
     "@vitest/coverage-v8": "^4.1.10",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.0",
     "vitest": "^4.1.0",
-    "zod": "^4.2.0"
+    "zod": "^4.6.7"
   },
   "dependencies": {
     "geographiclib-geodesic": "^2.2.0",
