@@ -21,7 +21,7 @@ export const MAP_PROXY_PREFIX = '/map-proxy';
 export const MAP_SESSION_TTL_SECONDS = 3600;
 
 /** Upstream paths the proxy forwards. Everything else is refused (it is not a general API proxy). */
-const ALLOWED_UPSTREAM_PATH = /^\/(maps|tiles|fonts)\//;
+const ALLOWED_UPSTREAM_PATH = /^\/(maps|tiles|fonts|sprites)\//;
 
 /** Largest upstream response the proxy passes on (vector tiles are well under 1 MB). */
 const MAX_UPSTREAM_BYTES = 8 * 1024 * 1024;

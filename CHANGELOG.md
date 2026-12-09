@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.7.6 — 2026-12-09
 
+- Map views show the map's icons again (points of interest such as parks and hospitals,
+  one-way arrows): the map proxy now forwards the style's sprite (`/map-proxy/sprites/`).
+  Since 0.6.0 those requests were refused, so the icons were missing.
 - Text summaries of `geocode_batch`, `postcode_lookup`, `search_along_route` and the place
   tools no longer print "undefined" or "[object Object]" when the API leaves a field out or
   returns it in another shape; the missing part is omitted.
+- Dependency updates: MCP TypeScript SDK 2.4.0, zod 4.6.
 
 ## 0.7.5 — 2026-12-03
 

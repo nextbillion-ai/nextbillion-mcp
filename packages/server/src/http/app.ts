@@ -77,7 +77,7 @@ const JSON_HEADERS = { 'content-type': 'application/json', 'cache-control': 'no-
  *   GET  /                                         HTML landing page linking the icon (landing.ts)
  *   GET  /.well-known/oauth-protected-resource     RFC 9728 document pointing at the issuer
  *   GET  /.well-known/<name>                       domain-verification token (verificationTokens)
- *   GET  /map-proxy/{maps,tiles}/...               map data for the interactive map (map-proxy.ts)
+ *   GET  /map-proxy/{maps,tiles,fonts,sprites}/... map data for the interactive map (map-proxy.ts)
  *   *    /.well-known/oauth-authorization-server, /oauth/{authorize,token,register}
  *                                                  the built-in authorization server (optional)
  *   *    <publicUrl.pathname>                      the MCP endpoint (both protocol eras)
