@@ -11,7 +11,9 @@ describe('text from API values', () => {
 
   it('coordText needs numeric lat and lng', () => {
     expect(coordText({ lat: 1.28, lng: 103.85 })).toBe('(1.28, 103.85)');
+    expect(coordText({ lat: '1.28', lng: '103.85' })).toBe('(1.28, 103.85)');
     expect(coordText({ lat: 1.28 })).toBe('');
+    expect(coordText({ lat: 'n/a', lng: 2 })).toBe('');
     expect(coordText(undefined)).toBe('');
   });
 

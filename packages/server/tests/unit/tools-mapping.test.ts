@@ -228,6 +228,14 @@ describe('places parameter mapping', () => {
     expect((result.content[0] as { text: string }).text).toContain('no match');
   });
 
+  it('geocode_batch summary keeps string coordinates (documented response schema)', async () => {
+    const { nb } = fakeNbClient({
+      responses: [{ body: [{ items: [{ title: 'A', position: { lat: '1.5', lng: '103.8' } }] }] }],
+    });
+    const result = await geocodeBatch.run({ queries: [{ query: 'a' }] }, nb);
+    expect((result.content[0] as { text: string }).text).toContain('→ A (1.5, 103.8)');
+  });
+
   it('geocode_batch maps per-query types', async () => {
     const { nb, requests } = fakeNbClient({ responses: [{ body: [{ items: [] }] }] });
     await geocodeBatch.run({ queries: [{ query: 'a', types: ['houseNumber'] }] }, nb);

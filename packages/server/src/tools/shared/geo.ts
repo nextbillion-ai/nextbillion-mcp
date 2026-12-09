@@ -120,10 +120,18 @@ export function textOf(value: unknown, fallback = ''): string {
   return typeof value === 'string' || typeof value === 'number' ? String(value) : fallback;
 }
 
-/** "(lat, lng)" of an API position object, or '' when it has no numeric lat/lng. */
+/** "(lat, lng)" of an API position object, or '' without both. Some APIs (Batch Geocode)
+ * return the numbers as strings; those are kept as given. */
 export function coordText(position: unknown): string {
   const p = position as { lat?: unknown; lng?: unknown } | undefined;
-  return typeof p?.lat === 'number' && typeof p.lng === 'number' ? `(${p.lat}, ${p.lng})` : '';
+  const part = (v: unknown): string =>
+    typeof v === 'number' ||
+    (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)))
+      ? String(v)
+      : '';
+  const lat = part(p?.lat);
+  const lng = part(p?.lng);
+  return lat && lng ? `(${lat}, ${lng})` : '';
 }
 
 export function summarizePlaces(response: unknown, noun = 'result'): string {
