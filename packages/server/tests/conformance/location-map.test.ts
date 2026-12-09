@@ -290,6 +290,15 @@ describe('location map (MCP Apps)', () => {
     expect(glyphs.status).toBe(200);
     expect(upstream.at(-1)!.url.pathname).toBe('/fonts/Noto%20Sans%20Regular/0-255.pbf');
 
+    // So does the style's sprite (map icons: points of interest, one-way arrows).
+    const sprite = await app.fetch(
+      new Request(
+        `https://mcp.test/map-proxy/sprites/abc/sprite.json?key=${encodeURIComponent(session.token)}`,
+      ),
+    );
+    expect(sprite.status).toBe(200);
+    expect(upstream.at(-1)!.url.pathname).toBe('/sprites/abc/sprite.json');
+
     // A body that fails mid-read is a 502, not an unhandled error.
     for (const path of ['tiles/stall.png', 'tiles/stall.json']) {
       const stalled = await app.fetch(
