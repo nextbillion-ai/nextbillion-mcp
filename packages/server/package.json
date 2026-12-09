@@ -36,7 +36,7 @@
     "@modelcontextprotocol/ext-apps": "^2.1.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "@types/node": "^24.19.4",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.0",
