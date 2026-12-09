@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { NbClient } from '../../src/nbclient/client.js';
 import { NbApiError, redactKey } from '../../src/nbclient/errors.js';
 import { fakeNbClient } from '../helpers/fake-fetch.js';
 

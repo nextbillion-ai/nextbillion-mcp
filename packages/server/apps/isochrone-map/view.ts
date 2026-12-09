@@ -12,6 +12,7 @@ import {
   type LabelOf,
   type OptionValues,
   type RouteOptions,
+  valueText,
 } from '../shared/controls.js';
 import {
   NB_COLORS,
@@ -391,7 +392,7 @@ async function onOptionsChange(patch: OptionValues): Promise<void> {
     .map(([key, value]) =>
       value === undefined
         ? `${key} to the default`
-        : `${key} to ${Array.isArray(value) ? value.join(', ') : String(value)}`,
+        : `${key} to ${Array.isArray(value) ? value.join(', ') : valueText(value)}`,
     )
     .join(', ');
   // New values change the areas' size: frame the largest again.

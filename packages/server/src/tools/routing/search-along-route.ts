@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { CoordinateSchema, toLatLngList } from '../shared/geo.js';
+import { CoordinateSchema, textOf, toLatLngList } from '../shared/geo.js';
 import { READ_ONLY, textResult, type NbTool } from '../types.js';
 
 const Schema = z.strictObject({
@@ -65,7 +65,7 @@ export const searchAlongRoute: NbTool<typeof Schema> = {
       const address = item.address as Record<string, unknown> | undefined;
       const detourMin =
         typeof item.detour_time === 'number' ? Math.round(item.detour_time / 60) : '?';
-      return `${index + 1}. ${item.title} (${(address?.label as string) ?? ''}) — ~${detourMin} min detour`;
+      return `${index + 1}. ${textOf(item.title, 'unnamed')} (${textOf(address?.label)}) — ~${detourMin} min detour`;
     });
     const more = items.length > 5 ? `\n…and ${items.length - 5} more.` : '';
     return textResult(

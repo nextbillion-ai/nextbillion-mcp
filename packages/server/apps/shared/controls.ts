@@ -68,6 +68,13 @@ const COMMON = new Set<string | number>(['toll', 'highway', 'ferry', 'tunnel']);
 
 const defaultLabelOf: LabelOf = (_key, value) => label(String(value));
 
+/** An option value as text: strings and numbers as they are, anything else as JSON. */
+export function valueText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return JSON.stringify(value) ?? '';
+}
+
 export function label(value: string): string {
   return LABELS[value] ?? value.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 }
@@ -132,7 +139,7 @@ export function readOnlyLabels(values: OptionValues, keys: string[]): string[] {
       out.push(`${m(s.height)} high · ${m(s.width)} wide · ${m(s.length)} long`);
     } else if (key === 'truck_weight_kg' && typeof v === 'number') out.push(`${exact(v / 1000)} t`);
     else if (key === 'truck_axle_load' && typeof v === 'number') out.push(`${v} t per axle`);
-    else out.push(`${label(key)}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`);
+    else out.push(`${label(key)}: ${valueText(v)}`);
   }
   return out;
 }

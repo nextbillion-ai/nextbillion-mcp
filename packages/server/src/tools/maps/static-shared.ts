@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import * as z from 'zod/v4';
 import type { NbClient, Query } from '../../nbclient/client.js';
 import { CoordinateSchema, type Coordinate } from '../shared/geo.js';
